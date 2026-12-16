@@ -40,7 +40,6 @@ M.defaults = {
   diff_binaries = false,
   enhanced_diff_hl = false,
   git_cmd = { "git" },
-  hg_cmd = { "hg" },
   use_icons = true,
   show_help_hints = true,
   watch_index = true,
@@ -83,21 +82,14 @@ M.defaults = {
     },
   },
   file_history_panel = {
+    ---@type ConfigLogOptions
     log_options = {
-      ---@type ConfigLogOptions
-      git = {
-        single_file = {
-          diff_merges = "first-parent",
-          follow = true,
-        },
-        multi_file = {
-          diff_merges = "first-parent",
-        },
+      single_file = {
+        diff_merges = "first-parent",
+        follow = true,
       },
-      ---@type ConfigLogOptions
-      hg = {
-        single_file = {},
-        multi_file = {},
+      multi_file = {
+        diff_merges = "first-parent",
       },
     },
     win_config = {
@@ -289,57 +281,32 @@ M._config = M.defaults
 ---@field after string
 ---@field before string
 
----@class HgLogOptions
----@field follow string
----@field limit integer
----@field user string
----@field no_merges boolean
----@field rev string
----@field keyword string
----@field branch string
----@field bookmark string
----@field include string
----@field exclude string
----@field path_args string[]
+---@alias LogOptions GitLogOptions
 
----@alias LogOptions GitLogOptions|HgLogOptions
-
+---@type GitLogOptions
 M.log_option_defaults = {
-  ---@type GitLogOptions
-  git = {
-    follow = false,
-    first_parent = false,
-    show_pulls = false,
-    reflog = false,
-    walk_reflogs = false,
-    all = false,
-    merges = false,
-    no_merges = false,
-    reverse = false,
-    cherry_pick = false,
-    left_only = false,
-    right_only = false,
-    rev_range = nil,
-    base = nil,
-    max_count = 256,
-    L = {},
-    diff_merges = nil,
-    author = nil,
-    grep = nil,
-    G = nil,
-    S = nil,
-    path_args = {},
-  },
-  ---@type HgLogOptions
-  hg = {
-    limit = 256,
-    user = nil,
-    no_merges = false,
-    rev = nil,
-    keyword = nil,
-    include = nil,
-    exclude = nil,
-  },
+  follow = false,
+  first_parent = false,
+  show_pulls = false,
+  reflog = false,
+  walk_reflogs = false,
+  all = false,
+  merges = false,
+  no_merges = false,
+  reverse = false,
+  cherry_pick = false,
+  left_only = false,
+  right_only = false,
+  rev_range = nil,
+  base = nil,
+  max_count = 256,
+  L = {},
+  diff_merges = nil,
+  author = nil,
+  grep = nil,
+  G = nil,
+  S = nil,
+  path_args = {},
 }
 
 ---@return DiffviewConfig
@@ -352,16 +319,15 @@ function M.get_config()
 end
 
 ---@param single_file boolean
----@param t GitLogOptions|HgLogOptions
----@param vcs "git"|"hg"
----@return GitLogOptions|HgLogOptions
-function M.get_log_options(single_file, t, vcs)
+---@param t GitLogOptions
+---@return GitLogOptions
+function M.get_log_options(single_file, t)
   local log_options
 
   if single_file then
-    log_options =  M._config.file_history_panel.log_options[vcs].single_file
+    log_options = M._config.file_history_panel.log_options.single_file
   else
-    log_options = M._config.file_history_panel.log_options[vcs].multi_file
+    log_options = M._config.file_history_panel.log_options.multi_file
   end
 
   if t then
@@ -537,17 +503,6 @@ function M.setup(user_config)
 
   local user_log_options = vim.tbl_get(user_config, "file_history_panel", "log_options")
   if user_log_options then
-    local top_options = {
-      "single_file",
-      "multi_file",
-    }
-    for _, name in ipairs(top_options) do
-      if user_log_options[name] ~= nil then
-        utils.warn("Global config of 'file_panel.log_options' has been deprecated. See ':h diffview.changelog-271'.")
-      end
-      break
-    end
-
     local option_names = {
       "max_count",
       "follow",
@@ -604,17 +559,11 @@ function M.setup(user_config)
   end
 
   for _, name in ipairs({ "single_file", "multi_file" }) do
-    for _, vcs in ipairs({ "git", "hg" }) do
-      local t = M._config.file_history_panel.log_options[vcs]
-      t[name] = vim.tbl_extend(
-        "force",
-        M.log_option_defaults[vcs],
-        t[name]
-      )
-      for k, _ in pairs(t[name]) do
-        if t[name][k] == "" then
-          t[name][k] = nil
-        end
+    local t = M._config.file_history_panel.log_options
+    t[name] = vim.tbl_extend("force", M.log_option_defaults, t[name])
+    for k, _ in pairs(t[name]) do
+      if t[name][k] == "" then
+        t[name][k] = nil
       end
     end
   end

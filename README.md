@@ -15,8 +15,7 @@ for any git rev.
 
 ## Requirements
 
-- Git ≥ 2.31.0 (for Git support)
-- Mercurial ≥ 5.4.0 (for Mercurial support)
+- Git ≥ 2.31.0
 - Neovim ≥ 0.13.0 (with LuaJIT)
 - [nvim-web-devicons](https://github.com/nvim-tree/nvim-web-devicons) (optional) For file icons
 
@@ -185,7 +184,6 @@ require("diffview").setup({
   diff_binaries = false,    -- Show diffs for binaries
   enhanced_diff_hl = false, -- See |diffview-config-enhanced_diff_hl|
   git_cmd = { "git" },      -- The git executable followed by default args.
-  hg_cmd = { "hg" },        -- The hg executable followed by default args.
   use_icons = true,         -- Requires nvim-web-devicons
   show_help_hints = true,   -- Show hints for how to open the help panel
   watch_index = true,       -- Update views and index buffers when the git index changes.
@@ -242,17 +240,11 @@ require("diffview").setup({
   },
   file_history_panel = {
     log_options = {   -- See |diffview-config-log_options|
-      git = {
-        single_file = {
-          diff_merges = "combined",
-        },
-        multi_file = {
-          diff_merges = "first-parent",
-        },
+      single_file = {
+        diff_merges = "combined",
       },
-      hg = {
-        single_file = {},
-        multi_file = {},
+      multi_file = {
+        diff_merges = "first-parent",
       },
     },
     win_config = {    -- See |diffview-config-win_config|

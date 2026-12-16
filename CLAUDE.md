@@ -48,7 +48,7 @@ Key modules:
 
 | path | role |
 |---|---|
-| `vcs/adapter.lua`, `vcs/adapters/{git,hg}/` | VCS abstraction; git adapter is where nearly all the cost lives |
+| `vcs/adapter.lua`, `vcs/adapters/git/` | VCS abstraction; git adapter is where nearly all the cost lives |
 | `scene/view.lua` -> `standard_view.lua` -> `diff_view.lua` / `file_history_view.lua` | view hierarchy |
 | `scene/layout.lua` + `scene/layouts/diff_{1,2,3,4}*.lua` | window arrangements (`Diff2Hor` is the common one) |
 | `scene/window.lua`, `scene/file_entry.lua`, `vcs/file.lua` | a diff side: window <- entry <- file/buffer |

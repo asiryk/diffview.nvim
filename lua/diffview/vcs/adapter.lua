@@ -42,7 +42,6 @@ local M = {}
 local VCSAdapter = oop.create_class("VCSAdapter")
 
 VCSAdapter.Rev = Rev
-VCSAdapter.config_key = nil
 VCSAdapter.bootstrap = {
   done = false,
   ok = false,

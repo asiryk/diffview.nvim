@@ -443,15 +443,22 @@ function scen.options()
 end
 
 function scen.config()
+  -- log_options lost its per-VCS `git` level; support both shapes so older
+  -- checkouts stay comparable.
+  local per_vcs = require("diffview.config").defaults.file_history_panel.log_options.git ~= nil
+  local single = { max_count = 7 }
   require("diffview").setup({
     use_icons = false, watch_index = false,
     keymaps = { view = { { "n", "Q", "<cmd>DiffviewClose<cr>", { desc = "close it" } } } },
-    file_history_panel = { log_options = { git = { single_file = { max_count = 7 } } } },
+    file_history_panel = {
+      log_options = per_vcs and { git = { single_file = single } } or { single_file = single },
+    },
   })
   local c = require("diffview.config").get_config()
+  local lo = c.file_history_panel.log_options
   put("view_q", vim.tbl_filter(function(m) return m[2] == "Q" end, c.keymaps.view))
   put("n_view_maps", #c.keymaps.view)
-  put("log_single", c.file_history_panel.log_options.git.single_file)
+  put("log_single", (per_vcs and lo.git or lo).single_file)
   settle(function() return true end, finish)
 end
 

@@ -58,12 +58,9 @@ function M.check()
       return
     end
 
-    health.info("The plugin requires at least one of the supported VCS tools to be valid.")
-
     local has_valid_adapter = false
     local adapter_kinds = {
       { class = require("diffview.vcs.adapters.git").GitAdapter, name = "Git" },
-      { class = require("diffview.vcs.adapters.hg").HgAdapter, name = "Mercurial" },
     }
 
     for _, kind in ipairs(adapter_kinds) do
@@ -83,7 +80,7 @@ function M.check()
     end
 
     if not has_valid_adapter then
-      health.error("No valid VCS tool was found!")
+      health.error("No valid Git installation was found!")
     end
   end)()
 end

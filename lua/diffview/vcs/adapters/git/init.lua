@@ -30,7 +30,6 @@ local M = {}
 local GitAdapter = oop.create_class("GitAdapter", VCSAdapter)
 
 GitAdapter.Rev = GitRev
-GitAdapter.config_key = "git"
 GitAdapter.bootstrap = {
   done = false,
   ok = false,
@@ -712,7 +711,7 @@ end
 ---@return boolean ok, string description
 function GitAdapter:file_history_dry_run(log_opt)
   local single_file = self:is_single_file(log_opt.path_args, log_opt.L)
-  local log_options = config.get_log_options(single_file, log_opt, "git") --[[@as GitLogOptions ]]
+  local log_options = config.get_log_options(single_file, log_opt) --[[@as GitLogOptions ]]
 
   local options = vim.tbl_map(function(v)
     return vim.fn.shellescape(v)
@@ -816,7 +815,7 @@ function GitAdapter:file_history_options(range, paths, argo)
   for _, names in ipairs(log_flag_names) do
     local key, _ = names[1]:gsub("%-", "_")
     local v = argo:get_flag(names, {
-      expect_string = type(config.log_option_defaults[self.config_key][key]) ~= "boolean",
+      expect_string = type(config.log_option_defaults[key]) ~= "boolean",
       expect_list = names[1] == "L",
     })
     log_options[key] = v
@@ -884,8 +883,7 @@ GitAdapter.file_history_worker = async.void(function(self, out_stream, opt)
   ---@type GitLogOptions
   local log_options = config.get_log_options(
     single_file,
-    single_file and opt.log_opt.single_file or opt.log_opt.multi_file,
-    "git"
+    single_file and opt.log_opt.single_file or opt.log_opt.multi_file
   )
 
   local is_trace = #log_options.L > 0
