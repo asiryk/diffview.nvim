@@ -504,6 +504,24 @@ function scen.autocmd_error()
   end, 1500)
 end
 
+-- :checkhealth runs each check in a vim.async task. Diffview's tasks must not
+-- attach to it: health.lua blocks on a git job via Job:sync().
+function scen.health()
+  vim.cmd("checkhealth diffview")
+  local buf = api.nvim_get_current_buf()
+  local function lines()
+    return vim.tbl_filter(function(l) return l ~= "" and not l:match("^=+$") end,
+      api.nvim_buf_get_lines(buf, 0, -1, false))
+  end
+  settle(function()
+    local l = lines()
+    return l[#l] and not l[#l]:match("^Checking VCS tools") and table.concat(l, "\n"):find("Checking VCS tools", 1, true)
+  end, function()
+    put("lines", vim.tbl_map(function(l) return (l:gsub("%(%d+%.%d+[%.%d]*%)", "(VERSION)")) end, lines()))
+    finish()
+  end, 200, 5000)
+end
+
 vim.schedule(function()
   local ok, err = pcall(scen[SCEN])
   if not ok then put("scenario_error", err); finish() end

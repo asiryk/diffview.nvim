@@ -41,8 +41,10 @@ end
 ---@return vim.async.Task<any>
 local function spawn(func, ...)
   local task
-  if in_task() then
-    -- A task created from a plain coroutine has no parent: it starts now.
+  if not select(2, coroutine.running()) then
+    -- In a coroutine, vim.async.run() would attach the task to the running
+    -- task: ours, or a foreign one such as a :checkhealth check. A task
+    -- created from a fresh plain coroutine has no parent: it starts now.
     local ok, ret = coroutine.resume(coroutine.create(vim.async.run), task_body, func, ...)
     if not ok then error(ret, 0) end
     task = ret

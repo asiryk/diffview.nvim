@@ -73,7 +73,9 @@ create load cycles.
 - `async.void(fn)` / `async.wrap(fn, nparams)` — calling the result starts a
   task *right away* and returns it; the caller may await it or not. In plain
   `vim.async`, a task created inside a task is attached to it and only starts
-  at the parent's next checkpoint; the layer avoids that on purpose.
+  at the parent's next checkpoint; the layer avoids that on purpose. This
+  holds for foreign tasks too: `:checkhealth` runs each check in a
+  `vim.async` task, and `health.lua` blocks on a job with `Job:sync()`.
 - `await(x)` — `x` is a task or an object with `:await()` (`Job`, streams).
   Outside a task it blocks with `vim.wait`.
 - `async.scheduler()` — yield only if the API is locked (fast event or
