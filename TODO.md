@@ -1,70 +1,94 @@
-# TODO — follow-ups to the Neovim 0.13 floor
+# TODO — replace hand-rolled code with native Neovim APIs
 
-The plugin now requires Neovim 0.13. Every API that 0.13 deprecates has
-already been replaced: `vim.F.if_nil`, `nvim_win_set_{width,height}`, and the
-`buffer` key in the autocmd functions. Nothing on this page is broken today.
-It is all cleanup that 0.13 makes possible.
+The plugin requires Neovim 0.13. Every API that 0.13 deprecates has already
+been replaced. Nothing on this page is broken today.
 
-Read `CLAUDE.md` first, especially "Verifying changes". Specs cover only
-`stream` and `pathlib`, so every item below must be checked by hand by
-diffing observable state against the previous commit.
+**Goal.** Move maintenance to Neovim upstream. Replace hand-rolled code with
+a native API when the replacement reduces the code we maintain, even when
+behaviour and performance stay the same. Keep a small shim only where Neovim
+has a real gap (listed in section 2).
+
+**Constraints that do not change.**
+- The spawn count must not change. Measure it with a `vim.uv.spawn` wrapper
+  before and after each step.
+- Open latency must not get noticeably worse. Measure wall time too.
+- Specs cover only `stream` and `pathlib`. Read `CLAUDE.md` "Verifying
+  changes" first. Check each step by diffing observable state against the
+  previous commit.
+
+Do the steps in order. Each step is one commit (or a small series). The
+first steps are the easiest to verify, the last ones are the riskiest.
 
 ---
 
-## 2. Deferred: possible, but not worth doing yet
+## 1. Steps
 
-### 2.1 Replace `async.lua` + `control.lua` with `vim.async`
+### 1.1 `diff.lua` → `vim.text.diff`
 
-**What exists.** The plugin has its own coroutine runtime: `async.lua`
-(577 lines) and `control.lua` (294 lines: semaphore, signals, events).
-35 files use it, with ~112 `await(...)` calls, ~71 `async.void`/`async.wrap`
-calls, and 15 `async.scheduler()` calls. `Job`, `MultiJob` and futures
-implement a `Waitable` interface, so they can be awaited directly. 0.13 ships
-`vim.async`: `run`, `await`, `pawait`, `wrap`, `semaphore`, `sleep`,
-`timeout`, `iter`, `checkpoint`, `is_closing`, with structured concurrency
-and cancellation.
+**What exists.** `diff.lua` (225 lines) is a Lua port of Myers' diff. Its
+only caller is `DiffView:update_files()` (`diff_view.lua:386`). It diffs the
+old file list against the new one, so that entries in both lists keep their
+buffers. Entries are equal when `path` and `oldpath` are equal.
 
-**Gains**
-- Removes ~870 lines of hand-maintained concurrency code, the riskiest code
-  in the repo to touch.
-- Real cancellation. Closing a task cancels its children, and closing a task
-  that awaits `vim.system()` stops the process. Today, cancellation is
-  manual: `SignalConsumer`/shutdown signals, the "cancel update if view
-  becomes out of focus" logic from 0bae1a3, and `job:kill(64)` in the file
-  history stream.
-- The runtime is maintained upstream.
+**Change.** Serialize each entry as one line (`path .. "\0" .. oldpath`) and
+call `vim.text.diff(a, b, { result_type = "indices", algorithm = "minimal" })`.
+Convert the hunks `{start_a, count_a, start_b, count_b}` into the
+NOOP/DELETE/INSERT/REPLACE walk that the caller does now. Delete `diff.lua`.
 
-**Risks**
-- `async.scheduler()` has no equivalent. It reads Neovim's `textlock`,
-  `allbuf_lock` and `expr_map_lock` through FFI (`ffi.lua`) and resumes
-  *immediately* when the API is not locked, calling `vim.schedule` only when
-  needed. A naive port schedules every time, which adds an event-loop hop
-  per call. CLAUDE.md already attributes about 58 ms of the open to Neovim
-  internals, including scheduler hops, so a latency regression is likely.
-  Keep `ffi.lua` and a thin scheduler shim either way.
-- Error semantics differ. Today an error anywhere unwinds the whole chain
-  and tears the view down (the `async.lua:187` tracebacks in CLAUDE.md).
-  `vim.async` reports errors through its scheduler and its parent/child
-  rules. Paths that rely on today's behaviour, or on `pcall` around an
-  await, could start failing silently or differently.
-- `Waitable` has to be re-adapted. Every `await(job)` / `await(multi_job)`
-  / future becomes a `vim.async.await(nparams, fn)` adapter, or the objects
-  must expose something `vim.async` can wait on.
-- No coverage. Nearly every awaited path is in the git adapter or the view
-  layer, which have no specs.
-- `vim.async` is new in 0.13. Expect API churn in 0.14.
+**Risks.**
+- xdiff can choose a different, equally minimal script. The final list is the
+  same, but a different set of buffers can be reused. Check that buffers of
+  unchanged entries survive a refresh.
+- A path that contains `\n` breaks the line format. Use a separator that git
+  paths cannot contain, or escape it.
 
-**Effort.** Large, several days. Most of the time goes into verification,
-not edits. An incremental port is plausible in principle, since both
-runtimes meet at plain callbacks (`async.wrap` ↔ `vim.async.wrap`), but
-running the two side by side has not been tried. Any attempt must measure
-open latency (spawn count via a `vim.uv.spawn` wrapper, plus wall time)
-before and after.
+**Verify.** Entry list dump after `:DiffviewRefresh` with files added,
+removed and renamed. Buffer numbers of unchanged entries before and after.
 
-**Recommendation.** Wait until `vim.async` has gone through one release, and
-do 2.2 in the same effort, because the cancellation gains need both.
+### 1.2 `path.lua` → `vim.fs`
 
-### 2.2 Replace `job.lua` + `multi_job.lua` with `vim.system`
+**What exists.** `PathLib` (662 lines), used through `utils.path` (`pl`).
+Most-used methods: `convert` (47 calls), `join` (32), `absolute` (20),
+`is_abs` (17), `root` (14), `is_root` (12), `explode` (11).
+
+**Change.** Map onto `vim.fs`: `normalize`, `joinpath`, `abspath`, `relpath`,
+`basename`, `dirname`, `ext`, `root`, `parents`, and `vim.uv.fs_*` for
+`stat`/`realpath`/`readlink`. Keep only what has no native equivalent:
+`truncate`, URI handling, and `convert` (separator conversion for Windows),
+if it is still needed after the swap. The aim is a thin module or none.
+
+**Risks.**
+- `convert` exists because `PathLib` has a configurable separator. Check
+  whether any caller needs a non-`/` separator on a non-Windows system.
+- `vim.fs.normalize` and `PathLib:normalize` differ on edge cases (trailing
+  separators, `..`, `~` expansion). Check each caller.
+
+**Verify.** `pathlib_spec.lua` first. Port the specs to the new functions,
+and keep the cases that pin down edge-case behaviour. Then the entry list
+dump and the file history entries.
+
+### 1.3 `utils` helpers → built-ins
+
+**What exists.** `utils.lua` (1277 lines) has helpers that look like
+built-ins but behave differently:
+
+| helper | replace with | check before swapping |
+|---|---|---|
+| `flatten` (11 callers) | `vim.iter(t):flatten(math.huge):totable()` | skips falsy values, walks only the array part; `Iter:flatten` errors on dict-like tables |
+| `str_split` (6) | `vim.split(s, sep)` | empty matches, leading/trailing separators |
+| `vec_slice` (14) | `vim.list_slice` | callers that pass **negative** indices |
+| `tbl_access` (11) | `vim.tbl_get` | callers that pass dotted string paths |
+| `tbl_clone` (4) | `vim.tbl_extend("force", {}, t)` | — |
+| `vec_indexof` (14) | none | keep, or inline |
+| `merge_sort` (3) | none | **keep.** It is stable; `table.sort` is not. File tree and render-stack order depend on it. |
+
+**Change.** Swap one helper per commit. Delete the helper when it has no
+callers left.
+
+**Verify.** Panel render output (buffer lines + extmarks) for a diff view
+and a file history view.
+
+### 1.4 `job.lua` + `multi_job.lua` → `vim.system`
 
 **What exists.** `Job` (546 lines) wraps `vim.uv.spawn` with pipes and adds:
 - buffered *or* line-streaming stdout readers (`\r?\n` split, with partial
@@ -77,66 +101,97 @@ do 2.2 in the same effort, because the cancellation gains need both.
   for `await`.
 
 `MultiJob` (257 lines) runs jobs in parallel with shared retry and fail
-semantics. This is the `diff --name-status` + `--numstat` pair from the open
-path. File history streams `git log` output line by line through the
-`on_stdout` line reader and kills the job on shutdown. There are 18
-construction sites outside the two files.
+semantics (the `diff --name-status` + `--numstat` pair on the open path).
+There are 18 construction sites outside the two files.
 
-**Gains**
-- Perhaps 250–350 fewer lines. Retry, fail conditions, logging and the
-  `Waitable` adapter must still be written on top, so the saving is mostly
-  pipe and reader plumbing.
-- On close/kill, 0.13's `vim.system` sends SIGTERM, then SIGKILL after 2 s,
-  and the output ends even if a child process keeps the pipes open.
-- Paired with 2.1: closing a `vim.async` task stops the process.
-- **No performance gain.** `vim.system` also uses `uv.spawn`. The cost is in
-  process startup, so spawn count is what matters, and it stays the same.
+**Change.** Reimplement `Job` on top of `vim.system` and **keep the `Job`
+API**, so the 18 callers do not change. Delete the pipe and reader plumbing.
+What stays is the line splitter, retry, fail conditions and logging.
+`MultiJob` stays a thin parallel wrapper until 1.5, where it can become
+child tasks.
 
-**Risks**
-- The line-streaming semantics must match exactly. `vim.system`'s `stdout`
-  callback gives raw chunks, so the partial-line buffering has to be
-  re-implemented. File history parsing depends on it, and on NUL-delimited
-  records.
-- `text = true` changes newline handling. Byte-exact output matters for
-  `--numstat`, file names with bytes > 0x80 (da23b9a), and blob contents.
-- Exit code, signal and retry interplay (e.g. `kill(64)` being reported as a
-  shutdown, not a failure).
-- `Job:sync()` is how `VCSAdapter:exec_sync()` blocks during setup. `vim.system():wait()`
-  also blocks, but in 0.13 CTRL-C makes it fail with "interrupted" where it
-  used to time out. Error handling must cover that.
-- The git adapter has no tests.
+**What 0.13's `vim.system` gives us.** `SystemObj:close()` stops the
+process: SIGTERM, then SIGKILL after 2 s, and the output ends even if a
+descendant process keeps the pipes open. Closing a `vim.async` task that
+awaits `vim.system()` stops the process (needed for 1.5).
 
-**Effort.** Medium, about a day, plus verification: the entry list dump,
-file history entries, a staged-edit `:w`, the spawn count (must not change),
-and killing file history mid-stream.
+**Risks.**
+- Line streaming must match exactly. `vim.system`'s `stdout` callback gives
+  raw chunks. File history parsing depends on the line reader and on
+  NUL-delimited records.
+- Do not use `text = true`. Output must stay byte-exact for `--numstat`,
+  file names with bytes > 0x80 (da23b9a), and blob contents.
+- Exit code, signal and retry interplay. `kill(64)` must still be reported
+  as a shutdown, not a failure.
+- `Job:sync()` is how `VCSAdapter:exec_sync()` blocks during setup. In 0.13,
+  CTRL-C during `SystemObj:wait()` raises "interrupted" (and stops the
+  process). It used to return a timeout result (code 124). Handle that error.
 
-**Recommendation.** Do it together with 2.1, or right after it. On its own,
-the gain is only fewer lines.
+**Verify.** Spawn count (must not change), entry list dump, file history
+entries, a staged-edit `:w` (stdin writer), and closing file history while
+`git log` still streams.
 
-### 2.3 Replace `utils` helpers with built-ins
+### 1.5 `async.lua` + `control.lua` → `vim.async`
 
-**What exists.** `utils.lua` (1360 lines) has many helpers that look like
-built-ins but behave differently:
+**What exists.** `async.lua` (577 lines) and `control.lua` (294 lines:
+`Condvar`, `Signal`/`SignalConsumer`, `WorkPool`, `Semaphore`,
+`CountDownLatch`). 35 files use them: ~112 `await(...)`, ~71
+`async.void`/`async.wrap`, 15 `async.scheduler()`.
 
-| helper | closest built-in | difference that matters |
-|---|---|---|
-| `vec_slice` (14 callers) | `vim.list_slice` | accepts **negative** indices |
-| `flatten` (11) | `vim.iter(t):flatten(math.huge):totable()` | skips falsy values, walks only the array part; `Iter:flatten` errors on dict-like tables |
-| `tbl_clone` (4) | none (`vim.deepcopy` is deep) | shallow copy |
-| `str_split` (6) | `vim.split(s, sep)` | edge cases with empty matches and leading/trailing separators |
-| `merge_sort` (3) | `table.sort` | **stable**. `table.sort` is not, and file tree and render-stack ordering depend on stability. **Keep it.** |
-| `vec_indexof` (14), `tbl_access` (11) | none / `vim.tbl_get` | `tbl_access` accepts dotted string paths |
+**Change.**
+- `async.void(fn)` → `vim.async.run(fn)`; `async.wrap(fn, n)` →
+  `vim.async.wrap(n, fn)` (argument order is swapped); `await(x)` →
+  `vim.async.await(...)`.
+- `Semaphore` → `vim.async.semaphore`. `CountDownLatch` → parent task
+  waiting for its children. `Condvar`/`WorkPool` → rebuild on
+  `vim.async.await(callback)` + `semaphore`, or remove if structured
+  concurrency already covers the caller.
+- Cancellation: replace `Signal`/`SignalConsumer`, the "cancel update if out
+  of focus" logic (0bae1a3) and `job:kill(64)` with `Task:close()` on the
+  view's tasks.
+- `Job`/`MultiJob` after 1.4: make awaiting them go through `vim.system`
+  directly, so `Task:close()` stops the process.
 
-**Gains.** A few dozen lines at most, and slightly less to read.
+**Gaps that need a shim.**
+- `async.scheduler()` has no equivalent. It reads `textlock`, `allbuf_lock`
+  and `expr_map_lock` through `ffi.lua` and resumes *immediately* when the
+  API is not locked. `vim.async` uses `vim.schedule` internally and has no
+  public lock check, so the nearest native form (`await(1, vim.schedule)`)
+  adds an event-loop hop every time. Keep `ffi.lua` and a ~30-line scheduler
+  shim on top of `vim.async`.
 
-**Risks.** Subtle changes in the render output or sort order that nobody
-notices until a specific repo hits them. Each swap needs a caller audit.
+**Risks.**
+- Error semantics. Today an error unwinds the whole chain and tears the view
+  down (the `async.lua:187` tracebacks in CLAUDE.md). In `vim.async`, an
+  unhandled child failure fails the parent and closes the siblings. That is
+  close, but `pcall` around an await must become `vim.async.pawait`.
+- Cancellation is cooperative. A task notices `close()` only at a checkpoint
+  (`await`, `pawait`, `checkpoint`). A long synchronous render loop runs to
+  the end first.
+- Ownership. A task created inside another task is attached to it, and the
+  parent waits for it. Fire-and-forget work started from inside a task needs
+  `Task:detach()`, or the parent never finishes.
+- `vim.async` first shipped in 0.13. The docs do not mark it experimental,
+  but it has no release history yet. Read the 0.14 news for changes.
 
-**Effort.** Small per helper, but the audit and render-diff verification
-cost more than the lines saved.
+**Verify.** Spawn count and open wall time before and after. Entry list
+dump, render output, file history entries, closing the view mid-update,
+closing file history mid-stream, and an error thrown from a
+`User Diffview*` autocmd.
 
-**Recommendation.** Skip. Revisit a
-helper only when touching its callers for another reason.
+---
+
+## 2. Stays hand-rolled: no native equivalent
+
+- `ffi.lua` + the scheduler shim (see 1.5). 0.13 has no public API for the
+  lock counters.
+- `merge_sort`: Neovim has no stable sort.
+- The `Job` line splitter, retry and fail conditions: diffview's own logic
+  on top of `vim.system`.
+- `oop.lua`: Neovim has no class system.
+- `lazy.lua`: `vim._defer_require` is private.
+- `logger.lua`: `vim.log` has only the level constants.
+- `debounce.lua`: no native debounce or throttle.
 
 ---
 
@@ -154,6 +209,3 @@ helper only when touching its callers for another reason.
   registers no `DiffUpdated` handlers.
 - `%=` and `%<` now apply inside statusline item groups. The winbar strings
   use no item groups.
-- `ffi.lua` still reads Neovim's `textlock`, `allbuf_lock` and
-  `expr_map_lock` counters through FFI. 0.13 still has no public API for
-  them, so keep it.
