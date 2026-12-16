@@ -225,7 +225,7 @@ function PathLib:normalize(path, opt)
 
   opt = opt or {}
   local cwd = opt.cwd and self:_clean(opt.cwd) or self:_cwd()
-  local absolute = vim.F.if_nil(opt.absolute, false)
+  local absolute = vim.nonnil(opt.absolute, false)
 
   local root = self:root(path)
   if root and self:is_root(path) then

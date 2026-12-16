@@ -270,7 +270,7 @@ File.create_buffer = async.wrap(function(self, callback)
     utils.tbl_set(File.index_bufmap, { self.adapter.ctx.toplevel, self.path }, self.bufnr)
 
     api.nvim_create_autocmd("BufWriteCmd", {
-      buffer = self.bufnr,
+      buf = self.bufnr,
       nested = true,
       callback = function()
         self.adapter:stage_index_file(self)

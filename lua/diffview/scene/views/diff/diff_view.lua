@@ -153,7 +153,7 @@ function DiffView:file_open_post(e, new_entry, old_entry)
       api.nvim_create_autocmd(
         { "TextChanged", "TextChangedI" },
         {
-          buffer = file.bufnr,
+          buf = file.bufnr,
           callback = function()
             if not self.attached_bufs[file.bufnr] then
               work:close()

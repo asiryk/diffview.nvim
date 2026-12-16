@@ -250,13 +250,12 @@ function Panel:resize()
 
   if config.type == "split" then
     if self.state.form == "column" and config.width then
-      api.nvim_win_set_width(self.winid, config.width)
+      api.nvim_win_resize(self.winid, config.width, -1)
     elseif self.state.form == "row" and config.height then
-      api.nvim_win_set_height(self.winid, config.height)
+      api.nvim_win_resize(self.winid, -1, config.height)
     end
   elseif config.type == "float" then
-    api.nvim_win_set_width(self.winid, config.width)
-    api.nvim_win_set_height(self.winid, config.height)
+    api.nvim_win_resize(self.winid, config.width, config.height)
   end
 end
 
@@ -377,7 +376,7 @@ function Panel:init_buffer()
   api.nvim_buf_call(self.bufid, function()
     vim.api.nvim_exec_autocmds({ "BufNew", "BufFilePre" }, {
       group = Panel.au.group,
-      buffer = self.bufid,
+      buf = self.bufid,
       modeline = false,
     })
   end)
