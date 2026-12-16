@@ -109,7 +109,21 @@ Consequences to preserve:
 
 Given the near-total absence of test coverage, prove behaviour is unchanged by
 diffing observable state against the previous commit rather than eyeballing.
-Patterns that worked:
+
+`scripts/verify/` does this. `fixture.sh` builds a deterministic repo,
+`harness.lua` runs one headless scenario (open, refresh, file history
+variants, staging, restore, conflicts, help, completion, ...) and dumps the
+entries, panel lines + extmarks, every spawned process and all messages:
+
+```sh
+git archive HEAD~1 | tar -x -C /tmp/base          # the code to compare against
+scripts/verify/run.sh base /tmp/base && scripts/verify/run.sh new
+scripts/verify/cmp.sh base new                     # empty = no behaviour change
+PLUGIN=/tmp/base scripts/verify/bench.sh base && scripts/verify/bench.sh new
+```
+
+Add a scenario when a change touches a path no scenario reaches. Patterns the
+harness uses:
 
 - **Entry list**: walk `view.files:iter()` and dump path/status/stats/binary.
 - **Render output**: dump panel buffer lines plus every extmark
