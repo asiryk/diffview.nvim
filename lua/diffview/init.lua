@@ -13,7 +13,6 @@ local vcs = lazy.require("diffview.vcs") ---@module "diffview.vcs"
 
 local api = vim.api
 local logger = DiffviewGlobal.logger
-local pl = lazy.access(utils, "path") ---@type PathLib
 
 local M = {}
 
@@ -165,12 +164,12 @@ end
 ---Create a temporary adapter to get relevant completions
 ---@return VCSAdapter?
 function M.get_adapter()
-    local cfile = pl:vim_expand("%")
+    local cfile = vim.fn.expand("%")
     local top_indicators = utils.vec_join(
       vim.bo.buftype == ""
-          and pl:absolute(cfile)
+          and vim.fs.abspath(cfile)
           or nil,
-      pl:realpath(".")
+      vim.uv.fs_realpath(".")
     )
 
     local err, adapter = vcs.get_adapter({ top_indicators = top_indicators })

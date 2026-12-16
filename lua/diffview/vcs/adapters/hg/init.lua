@@ -21,7 +21,6 @@ local vcs_utils = require("diffview.vcs.utils")
 local await, pawait = async.await, async.pawait
 local fmt = string.format
 local logger = DiffviewGlobal.logger
-local pl = lazy.access(utils, "path") ---@type PathLib
 local uv = vim.uv
 
 local M = {}
@@ -96,28 +95,28 @@ function HgAdapter.get_repo_paths(path_args, cpath)
   local top_indicators = {}
 
   for _, path_arg in ipairs(path_args) do
-    for _, path in ipairs(pl:vim_expand(path_arg, false, true) --[[@as string[] ]]) do
-      path = pl:readlink(path) or path
+    for _, path in ipairs(vim.fn.expand(path_arg, false, true) --[[@as string[] ]]) do
+      path = vim.uv.fs_readlink(path) or path
       table.insert(paths, path)
     end
   end
 
-  local cfile = pl:vim_expand("%")
-  cfile = pl:readlink(cfile) or cfile
+  local cfile = vim.fn.expand("%")
+  cfile = vim.uv.fs_readlink(cfile) or cfile
 
   for _, path in ipairs(paths) do
-    table.insert(top_indicators, pl:absolute(path, cpath))
+    table.insert(top_indicators, vim.fs.abspath(path, { cwd = cpath }))
     break
   end
 
-  table.insert(top_indicators, cpath and pl:realpath(cpath) or (
+  table.insert(top_indicators, cpath and vim.uv.fs_realpath(cpath) or (
     vim.bo.buftype == ""
-    and pl:absolute(cfile)
+    and vim.fs.abspath(cfile)
     or nil
   ))
 
   if not cpath then
-    table.insert(top_indicators, pl:realpath("."))
+    table.insert(top_indicators, vim.uv.fs_realpath("."))
   end
 
   return paths, top_indicators
@@ -138,11 +137,11 @@ function HgAdapter.find_toplevel(top_indicators)
   local toplevel
 
   for _, p in ipairs(top_indicators) do
-    if not pl:is_dir(p) then
-      p = pl:parent(p)
+    if vim.fn.isdirectory(p) == 0 then
+      p = vim.fs.dirname(p)
     end
 
-    if p and pl:readable(p) then
+    if vim.uv.fs_access(p, "R") then
       toplevel = get_toplevel(p)
       if toplevel then
         return nil, toplevel
@@ -151,8 +150,7 @@ function HgAdapter.find_toplevel(top_indicators)
   end
 
   local msg_paths = vim.tbl_map(function(v)
-    local rel_path = pl:relative(v, ".")
-    return utils.str_quote(rel_path == "" and "." or rel_path)
+    return utils.str_quote(vim.fs.relpath(".", v) or v)
   end, top_indicators)
 
   local err = fmt(
@@ -178,7 +176,7 @@ function HgAdapter.create(toplevel, path_args, cpath)
 
   if not adapter.ctx.toplevel then
     err = "Could not file top-level of the repository!"
-  elseif not pl:is_dir(adapter.ctx.toplevel) then
+  elseif vim.fn.isdirectory(adapter.ctx.toplevel) == 0 then
     err = "The top-level is not a readable directory: " .. adapter.ctx.toplevel
   end
 
@@ -263,11 +261,11 @@ end
 ---@param paths string[]
 ---@param argo ArgObject
 function HgAdapter:file_history_options(range, paths, argo)
-  local cfile = pl:vim_expand("%")
-  cfile = pl:readlink(cfile) or cfile
+  local cfile = vim.fn.expand("%")
+  cfile = vim.uv.fs_readlink(cfile) or cfile
 
   local rel_paths = vim.tbl_map(function(v)
-    return v == "." and "." or pl:relative(v, ".")
+    return vim.fs.relpath(".", v) or v
   end, paths) --[[@as string[] ]]
 
   local range_arg = argo:get_flag('rev', { no_empty = true })
@@ -382,7 +380,7 @@ function HgAdapter:file_history_dry_run(log_opt)
   end, self:prepare_fh_options(log_options, single_file).flags) --[[@as vector ]]
 
   local description = utils.vec_join(
-    fmt("Top-level path: '%s'", pl:vim_fnamemodify(self.ctx.toplevel, ":~")),
+    fmt("Top-level path: '%s'", vim.fn.fnamemodify(self.ctx.toplevel, ":~")),
     log_options.rev and fmt("Revision range: '%s'", log_options.rev) or nil,
     fmt("Flags: %s", table.concat(options, " "))
   )
@@ -570,7 +568,7 @@ end
 function HgAdapter:is_single_file(path_args, lflags)
   if path_args and self.ctx.toplevel then
     return #path_args == 1
-      and not pl:is_dir(path_args[1])
+      and vim.fn.isdirectory(path_args[1]) == 0
       and #self:exec_sync({ "files", "--", path_args }, self.ctx.toplevel) < 2
   end
   return true
@@ -827,7 +825,7 @@ function HgAdapter:diffview_options(argo)
       { "no", "false" }
     ),
     selected_file = argo:get_flag("selected-file", { no_empty = true, expand = true })
-        or (vim.bo.buftype == "" and pl:vim_expand("%:p"))
+        or (vim.bo.buftype == "" and vim.fn.expand("%:p"))
         or nil,
   }
 
@@ -947,7 +945,7 @@ end
 ---@param callback fun(ok: boolean, undo?: string)
 HgAdapter.file_restore = async.wrap(function(self, path, kind, commit, callback)
   local _, code
-  local abs_path = pl:join(self.ctx.toplevel, path)
+  local abs_path = vim.fs.joinpath(self.ctx.toplevel, path)
 
   _, code = self:exec_sync({"cat", "--", path}, self.ctx.toplevel)
 
@@ -971,7 +969,7 @@ HgAdapter.file_restore = async.wrap(function(self, path, kind, commit, callback)
 
     if kind == "working" or kind == "conflicting" then
       -- File is untracked and has no history: delete it from fs.
-      local ok, err = pawait(pl.unlink, pl, abs_path)
+      local ok, err = pcall(vim.fs.rm, abs_path)
       if not ok then
         utils.err({
           fmt("Failed to delete file '%s'! Aborting file restoration. Error message:", abs_path),

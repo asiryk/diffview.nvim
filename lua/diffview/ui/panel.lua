@@ -7,7 +7,6 @@ local utils = require("diffview.utils")
 
 local api = vim.api
 local logger = DiffviewGlobal.logger
-local pl = utils.path
 
 local M = {}
 
@@ -358,7 +357,7 @@ function Panel:init_buffer()
   end
 
   local bufname
-  if pl:is_abs(self.bufname) or pl:is_uri(self.bufname) then
+  if vim.fn.isabsolutepath(self.bufname) == 1 or self.bufname:match("^%w+://") then
     bufname = self.bufname
   else
     bufname = string.format("diffview:///panels/%d/%s", Panel.next_uid(), self.bufname)

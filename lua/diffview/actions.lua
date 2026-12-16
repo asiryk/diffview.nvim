@@ -23,7 +23,6 @@ local Diff4Mixed = lazy.access("diffview.scene.layouts.diff_4_mixed", "Diff4Mixe
 
 local api = vim.api
 local await = async.await
-local pl = lazy.access(utils, "path") ---@type PathLib
 
 local M = setmetatable({}, {
   __index = function(_, k)
@@ -51,11 +50,11 @@ local function prepare_goto_file()
   if file then
     ---@cast file FileEntry
     -- Ensure file exists
-    if not pl:readable(file.absolute_path) then
+    if not vim.uv.fs_access(file.absolute_path, "R") then
       utils.err(
         string.format(
           "File does not exist on disk: '%s'",
-          pl:relative(file.absolute_path, ".")
+          vim.fs.relpath(".", file.absolute_path) or file.absolute_path
         )
       )
       return

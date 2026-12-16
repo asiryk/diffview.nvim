@@ -7,7 +7,6 @@ local utils = require("diffview.utils")
 local fmt = string.format
 local logger = DiffviewGlobal.logger
 local perf = PerfTimer("[FileHistoryPanel] Render internal")
-local pl = utils.path
 
 local cache = setmetatable({}, { __mode = "k" })
 
@@ -178,11 +177,11 @@ local function prepare_panel_cache(panel)
   local c = {}
   cache[panel] = c
   c.root_path = panel.state.form == "column"
-      and pl:truncate(
-        pl:vim_fnamemodify(panel.adapter.ctx.toplevel, ":~"),
+      and utils.path_truncate(
+        vim.fn.fnamemodify(panel.adapter.ctx.toplevel, ":~"),
         panel:infer_width() - 6
       )
-    or pl:vim_fnamemodify(panel.adapter.ctx.toplevel, ":~")
+    or vim.fn.fnamemodify(panel.adapter.ctx.toplevel, ":~")
   c.args = table.concat(panel.log_options.single_file.path_args, " ")
 end
 

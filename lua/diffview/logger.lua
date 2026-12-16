@@ -10,7 +10,6 @@ local utils = lazy.require("diffview.utils") ---@module "diffview.utils"
 local api = vim.api
 local await, pawait = async.await, async.pawait
 local fmt = string.format
-local pl = lazy.access(utils, "path") ---@type PathLib
 local uv = vim.uv
 
 local M = {}
@@ -68,7 +67,6 @@ end
 
 ---@class Logger : diffview.Object
 ---@operator call : Logger
----@field private outfile_status Logger.OutfileStatus
 ---@field private level integer # Max level. Messages of higher level will be ignored. NOTE: Higher level -> lower severity.
 ---@field private msg_buffer (string|function)[]
 ---@field private msg_sem Semaphore
@@ -97,13 +95,6 @@ end
 ---@field lazy_fatal Logger.LazyLogFunc
 local Logger = oop.create_class("Logger")
 
----@enum Logger.OutfileStatus
-Logger.OutfileStatus = oop.enum({
-  UNKNOWN = 1,
-  READY = 2,
-  ERROR = 3,
-})
-
 ---@enum Logger.LogLevels
 Logger.LogLevels = oop.enum({
   fatal = 1,
@@ -120,7 +111,7 @@ function Logger:init(opt)
   opt = opt or {}
   self.plugin = opt.plugin or "diffview"
   self.outfile = opt.outfile or fmt("%s/%s.log", vim.fn.stdpath("cache"), self.plugin)
-  self.outfile_status = Logger.OutfileStatus.UNKNOWN
+  vim.fn.mkdir(vim.fs.dirname(self.outfile), "p")
   self.level = DiffviewGlobal.debug_level > 0 and Logger.LogLevels.debug or Logger.LogLevels.info
   self.msg_buffer = {}
   self.msg_sem = Semaphore(1)
@@ -257,19 +248,6 @@ end
 ---@param self Logger
 ---@param msg string
 Logger.queue_msg = async.void(function(self, msg)
-  if self.outfile_status == Logger.OutfileStatus.ERROR then
-    -- We already failed to prepare the log file
-    return
-  elseif self.outfile_status == Logger.OutfileStatus.UNKNOWN then
-    local ok, err = pawait(pl.touch, pl, self.outfile, { parents = true })
-
-    if not ok then
-      error("Failed to prepare log file! Details:\n" .. err)
-    end
-
-    self.outfile_status = Logger.OutfileStatus.READY
-  end
-
   local permit = await(self.msg_sem:acquire()) --[[@as Permit ]]
   table.insert(self.msg_buffer, msg)
   permit:forget()

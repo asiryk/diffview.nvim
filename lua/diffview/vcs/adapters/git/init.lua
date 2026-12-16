@@ -22,7 +22,6 @@ local api = vim.api
 local await, pawait = async.await, async.pawait
 local fmt = string.format
 local logger = DiffviewGlobal.logger
-local pl = lazy.access(utils, "path") ---@type PathLib
 local uv = vim.uv
 
 local M = {}
@@ -71,15 +70,16 @@ end
 
 function GitAdapter.pathspec_expand(toplevel, cwd, pathspec)
   local magic, pattern = GitAdapter.pathspec_split(pathspec)
-  if not pl:is_abs(pattern) then
-    pattern = pl:join(pl:relative(cwd, toplevel), pattern)
+  if vim.fn.isabsolutepath(pattern) == 0 then
+    local rel = vim.fs.relpath(toplevel, cwd)
+    pattern = vim.fs.joinpath(rel ~= "." and rel or nil, pattern)
   end
-  return magic .. pl:convert(pattern)
+  return magic .. pattern
 end
 
 function GitAdapter.pathspec_modify(pathspec, mods)
   local magic, pattern = GitAdapter.pathspec_split(pathspec)
-  return magic .. pl:vim_fnamemodify(pattern, mods)
+  return magic .. vim.fn.fnamemodify(pattern, mods)
 end
 
 function GitAdapter.run_bootstrap()
@@ -136,31 +136,31 @@ function GitAdapter.get_repo_paths(path_args, cpath)
   local top_indicators = {}
 
   for _, path_arg in ipairs(path_args) do
-    for _, path in ipairs(pl:vim_expand(path_arg, false, true) --[[@as string[] ]]) do
+    for _, path in ipairs(vim.fn.expand(path_arg, false, true) --[[@as string[] ]]) do
       local magic, pattern = GitAdapter.pathspec_split(path)
-      pattern = pl:readlink(pattern) or pattern
+      pattern = vim.uv.fs_readlink(pattern) or pattern
       table.insert(paths, magic .. pattern)
     end
   end
 
-  local cfile = pl:vim_expand("%")
-  cfile = pl:readlink(cfile) or cfile
+  local cfile = vim.fn.expand("%")
+  cfile = vim.uv.fs_readlink(cfile) or cfile
 
   for _, path in ipairs(paths) do
     if GitAdapter.pathspec_split(path) == "" then
-      table.insert(top_indicators, pl:absolute(path, cpath))
+      table.insert(top_indicators, vim.fs.abspath(path, { cwd = cpath }))
       break
     end
   end
 
-  table.insert(top_indicators, cpath and pl:realpath(cpath) or (
+  table.insert(top_indicators, cpath and vim.uv.fs_realpath(cpath) or (
     vim.bo.buftype == ""
-    and pl:absolute(cfile)
+    and vim.fs.abspath(cfile)
     or nil
   ))
 
   if not cpath then
-    table.insert(top_indicators, pl:realpath("."))
+    table.insert(top_indicators, vim.uv.fs_realpath("."))
   end
 
   return paths, top_indicators
@@ -203,12 +203,11 @@ end
 function GitAdapter.find_toplevel(top_indicators)
   local toplevel
   for _, p in ipairs(top_indicators) do
-    if not pl:is_dir(p) then
-      ---@diagnostic disable-next-line: cast-local-type
-      p = pl:parent(p)
+    if vim.fn.isdirectory(p) == 0 then
+      p = vim.fs.dirname(p)
     end
 
-    if p and pl:readable(p) then
+    if vim.uv.fs_access(p, "R") then
       toplevel = get_toplevel(p)
       if toplevel then
         return nil, toplevel
@@ -217,8 +216,7 @@ function GitAdapter.find_toplevel(top_indicators)
   end
 
   local msg_paths = vim.tbl_map(function(v)
-    local rel_path = pl:relative(v, ".")
-    return utils.str_quote(rel_path == "" and "." or rel_path)
+    return utils.str_quote(vim.fs.relpath(".", v) or v)
   end, top_indicators) --[[@as vector ]]
 
   local err = fmt(
@@ -244,13 +242,13 @@ function GitAdapter.create(toplevel, path_args, cpath)
 
   if not adapter.ctx.toplevel then
     err = "Could not find the top-level of the repository!"
-  elseif not pl:is_dir(adapter.ctx.toplevel) then
+  elseif vim.fn.isdirectory(adapter.ctx.toplevel) == 0 then
     err = "The top-level is not a readable directory: " .. adapter.ctx.toplevel
   end
 
   if not adapter.ctx.dir then
     err = "Could not find the Git directory!"
-  elseif not pl:is_dir(adapter.ctx.dir) then
+  elseif vim.fn.isdirectory(adapter.ctx.dir) == 0 then
     err = "The Git directory is not readable: " .. adapter.ctx.dir
   end
 
@@ -322,7 +320,7 @@ function GitAdapter:get_merge_context()
   local their_head
 
   for _, name in ipairs({ "MERGE_HEAD", "REBASE_HEAD", "REVERT_HEAD", "CHERRY_PICK_HEAD" }) do
-    if pl:readable(pl:join(self.ctx.dir, name)) then
+    if vim.uv.fs_access(self.ctx.dir .. "/" .. name, "R") then
       their_head = name
       break
     end
@@ -704,7 +702,7 @@ function GitAdapter:is_single_file(path_args, lflags)
 
   elseif path_args and self.ctx.toplevel then
     return #path_args == 1
-        and not pl:is_dir(path_args[1])
+        and vim.fn.isdirectory(path_args[1]) == 0
         and #self:exec_sync({ "ls-files", "--", path_args }, self.ctx.toplevel) < 2
   end
 
@@ -722,7 +720,7 @@ function GitAdapter:file_history_dry_run(log_opt)
   end, self:prepare_fh_options(log_options, single_file).flags) --[[@as vector ]]
 
   local description = utils.vec_join(
-    fmt("Top-level path: '%s'", pl:vim_fnamemodify(self.ctx.toplevel, ":~")),
+    fmt("Top-level path: '%s'", vim.fn.fnamemodify(self.ctx.toplevel, ":~")),
     log_options.rev_range and fmt("Revision range: '%s'", log_options.rev_range) or nil,
     fmt("Flags: %s", table.concat(options, " "))
   )
@@ -769,13 +767,13 @@ end
 ---@param paths string[]
 ---@param argo ArgObject
 function GitAdapter:file_history_options(range, paths, argo)
-  local cfile = pl:vim_expand("%")
-  cfile = pl:readlink(cfile) or cfile
+  local cfile = vim.fn.expand("%")
+  cfile = vim.uv.fs_readlink(cfile) or cfile
 
   logger:fmt_debug("Found git top-level: %s", utils.str_quote(self.ctx.toplevel))
 
   local rel_paths = vim.tbl_map(function(v)
-    return v == "." and "." or pl:relative(v, ".")
+    return vim.fs.relpath(".", v) or v
   end, paths) --[[@as string[] ]]
 
   ---@type string
@@ -828,7 +826,7 @@ function GitAdapter:file_history_options(range, paths, argo)
   if range then
     paths, rel_paths = {}, {}
     log_options.L = {
-      fmt("%d,%d:%s", range[1], range[2], pl:relative(pl:absolute(cfile), self.ctx.toplevel))
+      fmt("%d,%d:%s", range[1], range[2], vim.fs.relpath(self.ctx.toplevel, cfile) or cfile)
     }
   end
 
@@ -1306,7 +1304,7 @@ function GitAdapter:diffview_options(argo)
       { "no", "false" }
     ),
     selected_file = argo:get_flag("selected-file", { no_empty = true, expand = true })
-      or (vim.bo.buftype == "" and pl:vim_expand("%:p"))
+      or (vim.bo.buftype == "" and vim.fn.expand("%:p"))
       or nil,
   }
 
@@ -1559,8 +1557,8 @@ end
 ---@param callback fun(ok: boolean, undo?: string)
 GitAdapter.file_restore = async.wrap(function(self, path, kind, commit, callback)
   local out, code
-  local abs_path = pl:join(self.ctx.toplevel, path)
-  local rel_path = pl:vim_fnamemodify(abs_path, ":~")
+  local abs_path = vim.fs.joinpath(self.ctx.toplevel, path)
+  local rel_path = vim.fn.fnamemodify(abs_path, ":~")
 
   -- Check if file exists in history
   _, code = self:exec_sync(
@@ -1568,7 +1566,7 @@ GitAdapter.file_restore = async.wrap(function(self, path, kind, commit, callback
     self.ctx.toplevel
   )
   local exists_git = code == 0
-  local exists_local = pl:readable(abs_path)
+  local exists_local = vim.uv.fs_access(abs_path, "R")
 
   if exists_local then
     -- Wite file blob into db
@@ -1605,7 +1603,7 @@ GitAdapter.file_restore = async.wrap(function(self, path, kind, commit, callback
 
     if kind == "working" or kind == "conflicting" then
       -- File is untracked and has no history: delete it from fs.
-      local ok, err = pawait(pl.unlink, pl, abs_path)
+      local ok, err = pcall(vim.fs.rm, abs_path)
       if not ok then
         utils.err({
           fmt("Failed to delete file '%s'! Aborting file restoration. Error message:", abs_path),
@@ -1647,7 +1645,7 @@ function GitAdapter:stage_index_file(file)
     vim.cmd("silent noautocmd keepalt '[,']write " .. temp)
 
     out, code = self:exec_sync(
-      { "--literal-pathspecs", "hash-object", "-w", "--", pl:convert(temp) },
+      { "--literal-pathspecs", "hash-object", "-w", "--", temp },
       self.ctx.toplevel
     )
 
@@ -1929,7 +1927,7 @@ GitAdapter.untracked_files = async.wrap(function(self, left, right, opt, callbac
       adapter = self,
       path = s,
       status = "?",
-      binary = disk_file_is_binary(pl:join(self.ctx.toplevel, s)),
+      binary = disk_file_is_binary(self.ctx.toplevel .. "/" .. s),
       kind = "working",
       revs = {
         a = left,
@@ -2126,7 +2124,7 @@ function GitAdapter:rev_candidates(arg_lead, opt)
   local heads = vim.tbl_filter(
     function(name) return vim.tbl_contains(targets, name) end,
     vim.tbl_map(
-      function(v) return pl:basename(v) end,
+      vim.fs.basename,
       vim.fn.glob(self.ctx.dir .. "/*", false, true)
     )
   )

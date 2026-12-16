@@ -8,7 +8,6 @@ local RevType = lazy.access("diffview.vcs.rev", "RevType") ---@type RevType|Lazy
 local utils = lazy.require("diffview.utils") ---@module "diffview.utils"
 
 local api = vim.api
-local pl = lazy.access(utils, "path") ---@type PathLib
 
 local M = {}
 
@@ -62,10 +61,10 @@ function FileEntry:init(opt)
   self.adapter = opt.adapter
   self.path = opt.path
   self.oldpath = opt.oldpath
-  self.absolute_path = pl:absolute(opt.path, opt.adapter.ctx.toplevel)
-  self.parent_path = pl:parent(opt.path) or ""
-  self.basename = pl:basename(opt.path)
-  self.extension = pl:extension(opt.path)
+  self.absolute_path = vim.fs.abspath(opt.path, { cwd = opt.adapter.ctx.toplevel })
+  self.parent_path = vim.fs.dirname(opt.path):gsub("^%.$", "")
+  self.basename = vim.fs.basename(opt.path)
+  self.extension = vim.fs.ext(opt.path)
   self.revs = opt.revs
   self.layout = opt.layout
   self.status = opt.status
@@ -138,7 +137,7 @@ end
 
 ---@param stat? table
 function FileEntry:validate_stage_buffers(stat)
-  stat = stat or pl:stat(pl:join(self.adapter.ctx.dir, "index"))
+  stat = stat or vim.uv.fs_stat(self.adapter.ctx.dir .. "/index")
   local cached_stat = utils.tbl_access(fstat_cache, { self.adapter.ctx.toplevel, "index" })
 
   if stat and (not cached_stat or cached_stat.mtime < stat.mtime.sec) then
@@ -288,7 +287,7 @@ end
 ---@static
 ---@param adapter VCSAdapter
 function FileEntry.update_index_stat(adapter, stat)
-  stat = stat or pl:stat(pl:join(adapter.ctx.toplevel, "index"))
+  stat = stat or vim.uv.fs_stat(adapter.ctx.toplevel .. "/index")
 
   if stat then
     if not fstat_cache[adapter.ctx.toplevel] then

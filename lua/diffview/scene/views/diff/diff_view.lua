@@ -20,7 +20,6 @@ local api = vim.api
 local await = async.await
 local fmt = string.format
 local logger = DiffviewGlobal.logger
-local pl = lazy.access(utils, "path") ---@type PathLib
 
 local M = {}
 
@@ -58,10 +57,7 @@ function DiffView:init(opt)
   self.initialized = false
   self.options = opt.options or {}
   self.options.selected_file = self.options.selected_file
-    and pl:chain(self.options.selected_file)
-        :absolute()
-        :relative(self.adapter.ctx.toplevel)
-        :get()
+    and vim.fs.relpath(self.adapter.ctx.toplevel, self.options.selected_file)
 
   self:super({
     panel = FilePanel(
@@ -347,7 +343,7 @@ DiffView.update_files = debounce.debounce_trailing(
       perf:lap("updated head rev")
     end
 
-    local index_stat = pl:stat(pl:join(self.adapter.ctx.dir, "index"))
+    local index_stat = vim.uv.fs_stat(self.adapter.ctx.dir .. "/index")
 
     ---@type string[]?, FileDict
     local err, new_files = await(self:get_updated_files())

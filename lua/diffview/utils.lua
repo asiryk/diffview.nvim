@@ -13,10 +13,16 @@ local M = {}
 
 local path_sep = package.config:sub(1, 1)
 
----@type PathLib
-M.path = lazy.require("diffview.path", function(module)
-  return module.PathLib({ separator = "/" })
-end)
+---Shorten a path by truncating the head.
+---@param path string
+---@param max_length integer
+---@return string
+function M.path_truncate(path, max_length)
+  if #path <= max_length - 1 then return path end
+  path = path:sub(#path - max_length + 1)
+  local i = path:find("/", 1, true)
+  return "…" .. (i and path:sub(i) or path)
+end
 
 ---@return number # Current time (ms)
 function M.now()
@@ -990,7 +996,7 @@ end
 ---@param path string
 ---@param opt? ListBufsSpec
 function M.find_file_buffer(path, opt)
-  local p = M.path:absolute(path)
+  local p = vim.fs.normalize(vim.fs.abspath(path))
   for _, id in ipairs(M.list_bufs(opt)) do
     if p == vim.api.nvim_buf_get_name(id) then
       return id

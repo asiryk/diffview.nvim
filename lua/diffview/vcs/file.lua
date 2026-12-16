@@ -10,7 +10,6 @@ local utils = lazy.require("diffview.utils") ---@module "diffview.utils"
 
 local await = async.await
 local fmt = string.format
-local pl = lazy.access(utils, "path") ---@type PathLib
 
 local api = vim.api
 local M = {}
@@ -65,10 +64,10 @@ File.bufopts = {
 function File:init(opt)
   self.adapter = opt.adapter
   self.path = opt.path
-  self.absolute_path = pl:absolute(opt.path, opt.adapter.ctx.toplevel)
-  self.parent_path = pl:parent(opt.path) or ""
-  self.basename = pl:basename(opt.path)
-  self.extension = pl:extension(opt.path)
+  self.absolute_path = vim.fs.abspath(opt.path, { cwd = opt.adapter.ctx.toplevel })
+  self.parent_path = vim.fs.dirname(opt.path):gsub("^%.$", "")
+  self.basename = vim.fs.basename(opt.path)
+  self.extension = vim.fs.ext(opt.path)
   self.kind = opt.kind
   self.binary = utils.sate(opt.binary)
   self.nulled = not not opt.nulled
@@ -235,7 +234,7 @@ File.create_buffer = async.wrap(function(self, callback)
     context = "[custom]"
   end
 
-  local fullname = pl:join("diffview://", self.adapter.ctx.dir, context, self.path)
+  local fullname = "diffview://" .. vim.fs.joinpath(self.adapter.ctx.dir, context, self.path)
 
   self.bufnr = utils.find_named_buffer(fullname)
 

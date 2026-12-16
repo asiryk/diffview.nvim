@@ -3,7 +3,6 @@ local hl = require("diffview.hl")
 local stats_total = require("diffview.scene.views.stats_total")
 local utils = require("diffview.utils")
 
-local pl = utils.path
 
 ---@param comp  RenderComponent
 ---@param show_path boolean
@@ -144,7 +143,7 @@ return function(panel)
   local comp = panel.components.path.comp
 
   comp:add_line(
-    pl:truncate(pl:vim_fnamemodify(panel.adapter.ctx.toplevel, ":~"), width - 6),
+    utils.path_truncate(vim.fn.fnamemodify(panel.adapter.ctx.toplevel, ":~"), width - 6),
     "DiffviewFilePanelRootPath"
   )
 
@@ -199,9 +198,9 @@ return function(panel)
     comp = panel.components.info.entries.comp
 
     for _, arg in ipairs(extra_info) do
-      local relpath = pl:relative(arg, panel.adapter.ctx.toplevel)
-      if relpath == "" then relpath = "." end
-      comp:add_line(pl:truncate(relpath, width - 5), "DiffviewFilePanelPath")
+      local relpath = vim.fn.isabsolutepath(arg) == 1 and vim.fs.relpath(panel.adapter.ctx.toplevel, arg)
+        or vim.fs.normalize(arg, { expand_env = false })
+      comp:add_line(utils.path_truncate(relpath, width - 5), "DiffviewFilePanelPath")
     end
   end
 end

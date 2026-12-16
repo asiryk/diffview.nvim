@@ -12,7 +12,7 @@ make test                                   # all specs (plenary busted)
 TEST_PATH=lua/diffview/tests/functional make test   # subset
 ```
 
-Specs only cover `stream` and `pathlib`. **Nothing in the git adapter, the
+Specs only cover `stream`. **Nothing in the git adapter, the
 render path, or the view layer is covered** — changes there need to be
 verified by hand (see "Verifying changes").
 
