@@ -10,7 +10,6 @@ local arg_parser = lazy.require("diffview.arg_parser") ---@module "diffview.arg_
 local utils = lazy.require("diffview.utils") ---@module "diffview.utils"
 local vcs_utils = lazy.require("diffview.vcs.utils") ---@module "diffview.vcs.utils"
 
-local await = async.await
 local logger = DiffviewGlobal.logger
 
 local M = {}
