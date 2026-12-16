@@ -217,22 +217,12 @@ end
 
 ---@return string[]
 function MultiJob:stdout()
-  return utils.flatten(
-    ---@param value diffview.Job
-    vim.tbl_map(function(value)
-      return value.stdout
-    end, self.jobs)
-  )
+  return vim.iter(self.jobs):map(function(job) return job.stdout end):flatten():totable()
 end
 
 ---@return string[]
 function MultiJob:stderr()
-  return utils.flatten(
-    ---@param value diffview.Job
-    vim.tbl_map(function(value)
-      return value.stderr
-    end, self.jobs)
-  )
+  return vim.iter(self.jobs):map(function(job) return job.stderr end):flatten():totable()
 end
 
 ---@param code integer

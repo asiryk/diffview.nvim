@@ -69,7 +69,7 @@ function File:init(opt)
   self.basename = vim.fs.basename(opt.path)
   self.extension = vim.fs.ext(opt.path)
   self.kind = opt.kind
-  self.binary = utils.sate(opt.binary)
+  self.binary = opt.binary
   self.nulled = not not opt.nulled
   self.rev = opt.rev
   self.commit = opt.commit
@@ -407,8 +407,10 @@ function File.safe_delete_buf(bufnr)
     return
   end
 
-  for _, winid in ipairs(utils.win_find_buf(bufnr, 0)) do
-    File.load_null_buffer(winid)
+  for _, winid in ipairs(vim.fn.win_findbuf(bufnr)) do
+    if api.nvim_win_get_tabpage(winid) == api.nvim_get_current_tabpage() then
+      File.load_null_buffer(winid)
+    end
   end
 
   pcall(api.nvim_buf_delete, bufnr, { force = true })

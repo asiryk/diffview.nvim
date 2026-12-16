@@ -87,7 +87,7 @@ function HelpPanel:apply_cmd()
 
     if mapping then
       api.nvim_win_call(last_winid, function()
-        api.nvim_feedkeys(utils.t(mapping[2]), "m", false)
+        api.nvim_feedkeys(vim.keycode(mapping[2]), "m", false)
       end)
 
       self:close()
@@ -122,7 +122,7 @@ function HelpPanel:update_components()
     if not maps then
       utils.err(("help_panel :: Unknown keymap group '%s'!"):format(group))
     else
-      maps = utils.tbl_fmap(maps, function(v)
+      maps = vim.iter(maps):map(function(v)
         if v[1] ~= "n" then return nil end
         local desc = v[4] and v[4].desc
 
@@ -135,11 +135,11 @@ function HelpPanel:update_components()
           end
         end
 
-        local ret = utils.tbl_clone(v)
+        local ret = vim.tbl_extend("force", {}, v)
         ret[5] = desc
 
         return ret
-      end)
+      end):totable()
 
       if #maps == 0 then goto continue end
 

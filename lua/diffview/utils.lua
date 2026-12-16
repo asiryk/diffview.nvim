@@ -11,8 +11,6 @@ local M = {}
 ---@alias falsy false|nil
 ---@alias truthy true|number|string|table|function|thread|userdata
 
-local path_sep = package.config:sub(1, 1)
-
 ---Shorten a path by truncating the head.
 ---@param path string
 ---@param max_length integer
@@ -22,11 +20,6 @@ function M.path_truncate(path, max_length)
   path = path:sub(#path - max_length + 1)
   local i = path:find("/", 1, true)
   return "…" .. (i and path:sub(i) or path)
-end
-
----@return number # Current time (ms)
-function M.now()
-  return vim.uv.hrtime() / 1000000
 end
 
 ---@param msg string|string[]
@@ -100,61 +93,11 @@ function M.update_win(winid)
   end
 end
 
----Pick the argument at the given index. A negative number is indexed from the
----end (`-1` is the last argument).
----@param index integer
----@param ... unknown
----@return unknown
-function M.pick(index, ...)
-  local args = { ... }
-
-  if index < 0 then
-    index = #args + index + 1
-  end
-
-  return args[index]
-end
-
----Get the first non-nil value among the given arguments.
----@param ... any
----@return any?
-function M.sate(...)
-  local args = { ... }
-
-  for i = 1, select("#", ...) do
-    if args[i] ~= nil then
-      return args[i]
-    end
-  end
-end
-
----Clamp a given value between a min and a max value.
----@param value number
----@param min number
----@param max number
----@return number
-function M.clamp(value, min, max)
-  if value < min then
-    return min
-  end
-  if value > max then
-    return max
-  end
-  return value
-end
-
 ---Get the sign of a given number.
 ---@param n number
 ---@return -1|0|1
 function M.sign(n)
   return (n > 0 and 1 or 0) - (n < 0 and 1 or 0)
-end
-
----Replace termcodes.
----@param s string
----@return string
-function M.t(s)
-  return api.nvim_replace_termcodes(s, true, true, true) --[[@as string ]]
 end
 
 ---@param s string
@@ -215,24 +158,6 @@ function M.str_trunc(s, max_length, head)
     return s:sub(1, max_length - 1) .. "…"
   end
   return s
-end
-
----@param s string
----@param sep? string (default: `%s+`)
-function M.str_split(s, sep)
-  sep = sep or "%s+"
-  local iter = s:gmatch("()" .. sep .. "()")
-  local result = {}
-  local sep_start, sep_end
-
-  local i = 1
-  while i ~= nil do
-    sep_start, sep_end = iter()
-    result[#result + 1] = s:sub(i, (sep_start or 0) - 1)
-    i = sep_end
-  end
-
-  return result
 end
 
 ---Simple string templating
@@ -318,7 +243,7 @@ function M.job(cmd, cwd_or_opt)
 
   local job = Job({
     command = cmd[1],
-    args = M.vec_slice(cmd, 2),
+    args = vim.list_slice(cmd, 2),
     cwd = opt.cwd,
     retry = opt.retry,
     fail_cond = opt.fail_on_empty and Job.FAIL_COND.on_empty or nil,
@@ -365,7 +290,7 @@ function M.set_local(winids, option_map, opt)
 
       if type(value) == "table" and value.opt then
         method = value.opt.method or method
-        value = M.vec_slice(value)
+        value = vim.list_slice(value)
       end
 
       if method == "prepend" and type(value) == "table" then
@@ -388,20 +313,6 @@ function M.set_local(winids, option_map, opt)
   end
 end
 
----@param winids number[]|number Either a list of winids, or a single winid (0 for current window).
----@param option string
-function M.unset_local(winids, option)
-  if type(winids) ~= "table" then
-    winids = { winids }
-  end
-
-  for _, id in ipairs(winids) do
-    api.nvim_win_call(id, function()
-      vim.opt_local[option] = nil
-    end)
-  end
-end
-
 ---Get a list of all non-floating windows in a given tabpage.
 ---@param tabid integer
 ---@return integer[]
@@ -419,38 +330,6 @@ function M.tabnr_to_id(tabnr)
   end
 end
 
----Shallow clone a table.
----@generic T : table
----@param t `T`
----@return T
-function M.tbl_clone(t)
-  local clone = {}
-
-  for k, v in pairs(t) do
-    clone[k] = v
-  end
-
-  return clone
-end
-
----Deep clone a table.
----@generic T : table
----@param t `T`
----@return T
-function M.tbl_deep_clone(t)
-  local clone = {}
-
-  for k, v in pairs(t) do
-    if type(v) == "table" then
-      clone[k] = M.tbl_deep_clone(v)
-    else
-      clone[k] = v
-    end
-  end
-
-  return clone
-end
-
 ---@generic T
 ---@param ... T
 ---@return { n: integer, [integer]: T }
@@ -465,129 +344,6 @@ end
 ---@return T ...
 function M.tbl_unpack(t, i, j)
   return unpack(t, i or 1, j or t.n or table.maxn(t))
-end
-
-function M.tbl_clear(t)
-  for k, _ in pairs(t) do
-    t[k] = nil
-  end
-end
-
----Try property access.
----@param t table
----@param table_path string|any[] Either a `.` separated string of table keys, or a list.
----@return any?
-function M.tbl_access(t, table_path)
-  local keys = type(table_path) == "table"
-      and table_path
-      or vim.split(table_path --[[@as string ]], ".", { plain = true })
-
-  local cur = t
-
-  for _, k in ipairs(keys) do
-    cur = cur[k]
-    if not cur then
-      return nil
-    end
-  end
-
-  return cur
-end
-
----Deep extend a table, and also perform a union on all sub-tables.
----@param t table
----@param ... table
----@return table
-function M.tbl_deep_union_extend(t, ...)
-  local res = M.tbl_clone(t)
-
-  local function recurse(ours, theirs)
-    -- Get the union of the two tables
-    local sub = M.vec_union(ours, theirs)
-
-    for k, v in pairs(ours) do
-      if type(k) ~= "number" then
-        sub[k] = v
-      end
-    end
-
-    for k, v in pairs(theirs) do
-      if type(k) ~= "number" then
-        if type(v) == "table" then
-          sub[k] = recurse(sub[k] or {}, v)
-        else
-          sub[k] = v
-        end
-      end
-    end
-
-    return sub
-  end
-
-  for _, theirs in ipairs({ ... }) do
-    res = recurse(res, theirs)
-  end
-
-  return res
-end
-
-function M.tbl_merge(t, ...)
-  local ret = M.tbl_clone(t)
-
-  for _, theirs in ipairs({...}) do
-    for k, v in pairs(theirs) do
-      if type(k) == "number" and k % 1 == 0 then
-        ret[#ret + 1] = v
-      else
-        ret[k] = v
-      end
-    end
-  end
-
-  return ret
-end
-
-function M.tbl_deep_merge(t, ...)
-  local ret = {}
-
-  for _, theirs in ipairs({ t, ... }) do
-    for k, v in pairs(theirs) do
-      if type(v) == "table" then
-        if type(ret[k]) == "table" then
-          ret[k] = M.tbl_deep_merge(ret[k], v)
-        else
-          ret[k] = M.tbl_deep_clone(v)
-        end
-      elseif type(k) == "number" and k % 1 == 0 then
-        ret[#ret + 1] = v
-      else
-        ret[k] = v
-      end
-    end
-  end
-
-  return ret
-end
-
----Perform a map and also filter out index values that would become `nil`.
----@param t table
----@param func fun(value: any): any?
----@return table
-function M.tbl_fmap(t, func)
-  local ret = {}
-
-  for key, item in pairs(t) do
-    local v = func(item)
-    if v ~= nil then
-      if type(key) == "number" then
-        ret[#ret + 1] = v
-      else
-        ret[key] = v
-      end
-    end
-  end
-
-  return ret
 end
 
 ---Set a value in a table, creating all missing intermediate tables in the
@@ -628,47 +384,13 @@ function M.tbl_ensure(t, table_path)
       and table_path
       or vim.split(table_path --[[@as string ]], ".", { plain = true })
 
-  local ret = M.tbl_access(t, keys)
+  local ret = vim.tbl_get(t, unpack(keys))
   if not ret then
     ret = {}
     M.tbl_set(t, keys, ret)
   end
 
   return ret
-end
-
----Create a shallow copy of a portion of a vector. Negative numbers indexes
----from the end.
----@param t vector
----@param first? integer First index, inclusive. (default: 1)
----@param last? integer Last index, inclusive. (default: `#t`)
----@return vector
-function M.vec_slice(t, first, last)
-  local slice = {}
-
-  if first and first < 0 then
-    first = #t + first + 1
-  end
-
-  if last and last < 0 then
-    last = #t + last + 1
-  end
-
-  for i = first or 1, last or #t do
-    slice[#slice + 1] = t[i]
-  end
-
-  return slice
-end
-
----Return all elements in `t` between `first` and `last`. Negative numbers
----indexes from the end.
----@param t vector
----@param first integer First index, inclusive
----@param last? integer Last index, inclusive
----@return any ...
-function M.vec_select(t, first, last)
-  return unpack(M.vec_slice(t, first, last))
 end
 
 ---Join multiple vectors into one.
@@ -696,92 +418,6 @@ function M.vec_join(...)
   return result
 end
 
----Get the result of the union of the given vectors.
----@param ... vector
----@return vector
-function M.vec_union(...)
-  local result = {}
-  local args = {...}
-  local seen = {}
-
-  for i = 1, select("#", ...) do
-    if type(args[i]) ~= "nil" then
-      if type(args[i]) ~= "table" and not seen[args[i]] then
-        seen[args[i]] = true
-        result[#result + 1] = args[i]
-      else
-        for _, v in ipairs(args[i]) do
-          if not seen[v] then
-            seen[v] = true
-            result[#result + 1] = v
-          end
-        end
-      end
-    end
-  end
-
-  return result
-end
-
----Get the result of the difference of the given vectors.
----@param ... vector
----@return vector
-function M.vec_diff(...)
-  local args = {...}
-  local seen = {}
-
-  for i = 1, select("#", ...) do
-    if type(args[i]) ~= "nil" then
-      if type(args[i]) ~= "table" then
-        if i == 1  then
-          seen[args[i]] = true
-        elseif seen[args[i]] then
-          seen[args[i]] = nil
-        end
-      else
-        for _, v in ipairs(args[i]) do
-          if i == 1 then
-            seen[v] = true
-          elseif seen[v] then
-            seen[v] = nil
-          end
-        end
-      end
-    end
-  end
-
-  return vim.tbl_keys(seen)
-end
-
----Get the result of the symmetric difference of the given vectors.
----@param ... vector
----@return vector
-function M.vec_symdiff(...)
-  local result = {}
-  local args = {...}
-  local seen = {}
-
-  for i = 1, select("#", ...) do
-    if type(args[i]) ~= "nil" then
-      if type(args[i]) ~= "table" then
-        seen[args[i]] = seen[args[i]] == 1 and 0 or 1
-      else
-        for _, v in ipairs(args[i]) do
-          seen[v] = seen[v] == 1 and 0 or 1
-        end
-      end
-    end
-  end
-
-  for v, state in pairs(seen) do
-    if state == 1 then
-      result[#result+1] = v
-    end
-  end
-
-  return result
-end
-
 ---Return the first index a given object can be found in a vector, or -1 if
 ---it's not present.
 ---@param t vector
@@ -794,48 +430,6 @@ function M.vec_indexof(t, v)
     end
   end
   return -1
-end
-
----Append any number of objects to the end of a vector. Pushing `nil`
----effectively does nothing.
----@param t vector
----@param ... any
----@return vector t
-function M.vec_push(t, ...)
-  local args = {...}
-
-  for i = 1, select("#", ...) do
-    t[#t + 1] = args[i]
-  end
-
-  return t
-end
-
----Remove an object from a vector.
----@param t vector
----@param v any
----@return boolean success True if the object was removed.
-function M.vec_remove(t, v)
-  local idx = M.vec_indexof(t, v)
-
-  if idx > -1 then
-    table.remove(t, idx)
-
-    return true
-  end
-
-  return false
-end
-
----Non-mutative vector sort.
----@generic T
----@param t vector<T>
----@param comparator? fun(a: T, b: T):boolean
-function M.vec_sort(t, comparator)
-  local ret = M.tbl_clone(t)
-  table.sort(ret, comparator)
-
-  return ret
 end
 
 ---@class utils.buf_search.Opt
@@ -1004,29 +598,6 @@ function M.find_file_buffer(path, opt)
   end
 end
 
----Get a list of all windows that contain the given buffer.
----@param bufid integer
----@param tabpage? integer Only search windows in the given tabpage.
----@return integer[]
-function M.win_find_buf(bufid, tabpage)
-  local result = {}
-  local wins
-
-  if tabpage then
-    wins = api.nvim_tabpage_list_wins(tabpage)
-  else
-    wins = api.nvim_list_wins()
-  end
-
-  for _, id in ipairs(wins) do
-    if api.nvim_win_get_buf(id) == bufid then
-      result[#result + 1] = id
-    end
-  end
-
-  return result
-end
-
 ---Get the height of the content currently in a window's view, diregarding
 ---virtual / filler lines.
 ---@param winid integer
@@ -1067,7 +638,7 @@ function M.set_cursor(winid, line, column)
   local bufnr = api.nvim_win_get_buf(winid)
 
   pcall(api.nvim_win_set_cursor, winid, {
-    M.clamp(line or 1, 1, api.nvim_buf_line_count(bufnr)),
+    math.min(math.max(line or 1, 1), api.nvim_buf_line_count(bufnr)),
     math.max(0, column or 0)
   })
 end
@@ -1136,10 +707,6 @@ function M.input(prompt, opt)
   M.clear_prompt()
 end
 
-function M.raw_key(vim_key)
-  return api.nvim_eval(string.format([["\%s"]], vim_key))
-end
-
 ---Open a temporary 1x1 floating window.
 ---@param bufnr? integer Buffer to display.
 ---@param enter? boolean Enter the window.
@@ -1155,46 +722,11 @@ function M.temp_win(bufnr, enter)
   })
 end
 
----Create a copy of `func` bound to the given arguments.
----@generic T
----@param func fun(...): T
----@param ... any Arguments to prepend to arguments provided to the bound function when invoking `func`.
----@return fun(...): T
-function M.bind(func, ...)
-  local bound_args = M.tbl_pack(...)
-
-  return function(...)
-    -- Construct the call args by combining the bound args with the new args.
-    local args = { M.tbl_unpack(bound_args) }
-    local new_args = M.tbl_pack(...)
-
-    for i = 1, new_args.n do
-      args[bound_args.n + i] = new_args[i]
-    end
-
-    return func(unpack(args, 1, bound_args.n + new_args.n))
-  end
-end
-
----Create a copy of `func` bound to the given arguments. The new function will
----not accept any additional arguments.
----@generic T
----@param func fun(...): T
----@param ... any Arguments to apply to `func` when the bound function is invoked.
----@return fun(): T
-function M.hard_bind(func, ...)
-  local bound_args = M.tbl_pack(...)
-
-  return function()
-    return func(M.tbl_unpack(bound_args))
-  end
-end
-
 local function merge(t, first, mid, last, comparator)
   local n1 = mid - first + 1
   local n2 = last - mid
-  local ls = M.vec_slice(t, first, mid)
-  local rs = M.vec_slice(t, mid + 1, last)
+  local ls = vim.list_slice(t, first, mid)
+  local rs = vim.list_slice(t, mid + 1, last)
   local i = 1
   local j = 1
   local k = first
@@ -1244,33 +776,24 @@ function M.merge_sort(t, comparator)
   split_merge(t, 1, #t, comparator)
 end
 
---- @diagnostic disable-next-line: deprecated
-M.islist = vim.islist
-
---- @param t table
---- @return any[]
+---Deep-flatten the array part of `t`, skipping falsy values.
+---@param t table
+---@return any[]
 function M.flatten(t)
   local result = {}
-
-  --- @param _t table<any,any>
   local function recurse(_t)
-    local n = #_t
-    for i = 1, n do
+    for i = 1, #_t do
       local v = _t[i]
-      if type(v) == 'table' then
+      if type(v) == "table" then
         recurse(v)
       elseif v then
-        table.insert(result, v)
+        result[#result + 1] = v
       end
     end
   end
-
   recurse(t)
-
   return result
 end
-
-M.path_sep = path_sep
 
 --- @param t table
 --- @return table t

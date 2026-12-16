@@ -47,11 +47,11 @@ function ArgObject:get_flag(names, opt)
   local values = {}
   for _, name in ipairs(names) do
     if self.flags[name] then
-      utils.vec_push(values, unpack(self.flags[name]))
+      vim.list_extend(values, (self.flags[name]))
     end
   end
 
-  values = utils.tbl_fmap(values, function(v)
+  values = vim.iter(values):map(function(v)
     if opt.expect_string and v == "true" then
       -- Undo inferred boolean values
       if opt.no_empty then
@@ -68,7 +68,7 @@ function ArgObject:get_flag(names, opt)
     end
 
     return v
-  end)
+  end):totable()
 
   -- If a list isn't expected: return the last defined value for this flag.
   return opt.expect_list and values or values[#values]
@@ -124,7 +124,7 @@ end
 ---Get a list of all flag names.
 ---@return string[]
 function FlagValueMap:get_all_names()
-  return utils.vec_slice(self.map)
+  return vim.list_slice(self.map)
 end
 
 ---@param arg_lead string

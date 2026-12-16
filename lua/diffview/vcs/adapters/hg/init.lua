@@ -57,7 +57,7 @@ function HgAdapter.run_bootstrap()
     return err(fmt("Configured `hg_cmd` is not executable: '%s'", hg_cmd[1]))
   end
 
-  local out = utils.job(utils.flatten({ hg_cmd, "version" }))
+  local out = utils.job(utils.vec_join(hg_cmd, "version"))
   local version = out[1] and out[1]:match("Mercurial .*%(version (%S*)%)") or nil
   if not version then
     return err("Could not get Mercurial version!")
@@ -126,7 +126,7 @@ end
 ---@param path string
 ---@return string?
 local function get_toplevel(path)
-  local out, code = utils.job(utils.flatten({config.get_config().hg_cmd, {"root"}}), path)
+  local out, code = utils.job(utils.vec_join(config.get_config().hg_cmd, "root"), path)
   if code ~= 0 then
     return nil
   end
@@ -385,7 +385,7 @@ function HgAdapter:file_history_dry_run(log_opt)
     fmt("Flags: %s", table.concat(options, " "))
   )
 
-  log_options = utils.tbl_clone(log_options) --[[@as HgLogOptions ]]
+  log_options = vim.tbl_extend("force", {}, log_options) --[[@as HgLogOptions ]]
   log_options.limit = 1
   -- TODO
   options = self:prepare_fh_options(log_options, single_file).flags
@@ -413,7 +413,7 @@ function HgAdapter:file_history_dry_run(log_opt)
 end
 
 local function structure_fh_data(namestat_data, numstat_data)
-  local right_hash, left_hash, merge_hash = unpack(utils.str_split(namestat_data[1]))
+  local right_hash, left_hash, merge_hash = unpack(vim.split(namestat_data[1], "%s+"))
   local time, time_offset = namestat_data[3]:match('(%d+.%d*)([-+]?%d*)')
 
   return {
@@ -426,7 +426,7 @@ local function structure_fh_data(namestat_data, numstat_data)
     rel_date = namestat_data[4],
     ref_names = namestat_data[5]:sub(3),
     subject = namestat_data[6]:sub(3),
-    namestat = utils.vec_slice(namestat_data, 7),
+    namestat = vim.list_slice(namestat_data, 7),
     numstat = numstat_data,
   }
 end
@@ -558,7 +558,7 @@ function HgAdapter:stream_fh_data(state)
 
   mjob = MultiJob(
     { namestat_job, numstat_job },
-    { on_exit = utils.hard_bind(stream.close, stream) }
+    { on_exit = function() stream:close() end }
   )
   mjob:start()
 

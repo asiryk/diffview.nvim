@@ -56,7 +56,7 @@ function FlagOption:init(keymap, flag_name, desc, opt)
   }):gsub("%-", "_")
   self.select = opt.select
   self.completion = opt.completion
-  self.expect_list = utils.sate(opt.expect_list, false)
+  self.expect_list = vim.nonnil(opt.expect_list, false)
   self.prompt_label = opt.prompt_label or ""
   self.prompt_fmt = opt.prompt_fmt or "${label}${flag_name}"
   self.value_fmt = opt.value_fmt or "${flag_name}${value}"
@@ -83,11 +83,11 @@ end
 ---Transform the values given by the user.
 ---@param values any|any[]
 function FlagOption:transform(values)
-  return utils.tbl_fmap(self:prepare_values(values), function(v)
+  return vim.iter(self:prepare_values(values)):map(function(v)
     v = utils.str_match(v, { "^" .. vim.pesc(self.flag_name) .. "(.*)", ".*" })
     if v == "" then return nil end
     return v
-  end)
+  end):totable()
 end
 
 function FlagOption:render_prompt()

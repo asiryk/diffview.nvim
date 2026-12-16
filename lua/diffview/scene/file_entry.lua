@@ -127,10 +127,10 @@ function FileEntry:convert_layout(target_layout)
   end
 
   self.layout = target_layout({
-    a = utils.tbl_access(self.layout, "a.file") or create_file(self.revs.a, "a"),
-    b = utils.tbl_access(self.layout, "b.file") or create_file(self.revs.b, "b"),
-    c = utils.tbl_access(self.layout, "c.file") or create_file(self.revs.c, "c"),
-    d = utils.tbl_access(self.layout, "d.file") or create_file(self.revs.d, "d"),
+    a = vim.tbl_get(self.layout, "a", "file") or create_file(self.revs.a, "a"),
+    b = vim.tbl_get(self.layout, "b", "file") or create_file(self.revs.b, "b"),
+    c = vim.tbl_get(self.layout, "c", "file") or create_file(self.revs.c, "c"),
+    d = vim.tbl_get(self.layout, "d", "file") or create_file(self.revs.d, "d"),
   })
   self:update_merge_context()
 end
@@ -138,7 +138,7 @@ end
 ---@param stat? table
 function FileEntry:validate_stage_buffers(stat)
   stat = stat or vim.uv.fs_stat(self.adapter.ctx.dir .. "/index")
-  local cached_stat = utils.tbl_access(fstat_cache, { self.adapter.ctx.toplevel, "index" })
+  local cached_stat = vim.tbl_get(fstat_cache, self.adapter.ctx.toplevel, "index")
 
   if stat and (not cached_stat or cached_stat.mtime < stat.mtime.sec) then
     for _, f in ipairs(self.layout:files()) do
@@ -317,7 +317,7 @@ function FileEntry.with_layout(layout_class, opt)
       get_data = opt.get_data,
       rev = rev,
       binary = opt.binary,
-      nulled = utils.sate(
+      nulled = vim.nonnil(
         opt.nulled,
         select(2, pcall(layout_class.should_null, rev, opt.status, symbol))
       ),

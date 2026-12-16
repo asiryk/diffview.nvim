@@ -44,8 +44,8 @@ function GitCommit.from_rev_arg(rev_arg, adapter)
     return
   end
 
-  local right_hash, _, _ = unpack(utils.str_split(out[1]))
-  local time, time_offset = unpack(utils.str_split(out[3]))
+  local right_hash, _, _ = unpack(vim.split(out[1], "%s+"))
+  local time, time_offset = unpack(vim.split(out[3], "%s+"))
 
   return GitCommit({
     hash = right_hash,

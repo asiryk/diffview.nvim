@@ -139,7 +139,7 @@ end
 
 ---@return string[] args The default VCS args.
 function VCSAdapter:args()
-  return utils.vec_slice(self:get_command(), 2)
+  return vim.list_slice(self:get_command(), 2)
 end
 
 

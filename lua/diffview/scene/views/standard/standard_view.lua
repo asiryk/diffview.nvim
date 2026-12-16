@@ -29,7 +29,7 @@ local StandardView = oop.create_class("StandardView", View.__get())
 function StandardView:init(opt)
   opt = opt or {}
   self:super(opt)
-  self.nulled = utils.sate(opt.nulled, false)
+  self.nulled = vim.nonnil(opt.nulled, false)
   self.panel = opt.panel or Panel()
   self.layouts = opt.layouts or {}
   self.winopts = opt.winopts or {
@@ -39,7 +39,7 @@ function StandardView:init(opt)
     diff4 = { a = {}, b = {}, c = {}, d = {} },
   }
 
-  self.emitter:on("post_layout", utils.bind(self.post_layout, self))
+  self.emitter:on("post_layout", function(...) return self:post_layout(...) end)
 end
 
 ---@override

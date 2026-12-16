@@ -69,7 +69,7 @@ function DiffView:init(opt)
   })
 
   self.attached_bufs = {}
-  self.emitter:on("file_open_post", utils.bind(self.file_open_post, self))
+  self.emitter:on("file_open_post", function(...) return self:file_open_post(...) end)
   self.valid = true
 end
 

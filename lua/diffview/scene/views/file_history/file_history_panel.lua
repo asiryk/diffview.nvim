@@ -164,7 +164,7 @@ function FileHistoryPanel:update_components()
   end
 
   local entry_schema = { name = "entries" }
-  for i, entry in ipairs(utils.vec_slice(self.entries)) do
+  for i, entry in ipairs(vim.list_slice(self.entries)) do
     if self.updating and i > 128 then
       break
     end

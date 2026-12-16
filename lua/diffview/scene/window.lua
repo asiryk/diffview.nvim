@@ -39,7 +39,7 @@ function Window:init(opt)
   self.parent = opt.parent
   self.emitter = EventEmitter()
 
-  self.emitter:on("post_open", utils.bind(self.post_open, self))
+  self.emitter:on("post_open", function(...) return self:post_open(...) end)
 end
 
 function Window:destroy()
@@ -280,7 +280,7 @@ function Window:apply_null_winopts()
     utils.set_local(self.id, File.NULL_FILE.winopts)
   end
 
-  local file_winhl = utils.tbl_access(self, "file.winopts.winhl")
+  local file_winhl = vim.tbl_get(self, "file", "winopts", "winhl")
   if file_winhl then
     utils.set_local(self.id, { winhl = file_winhl })
   end
@@ -291,7 +291,7 @@ end
 ---@param opts WindowOptions
 function Window:use_winopts(opts)
   if not self:is_file_open() then
-    self.emitter:once("post_open", utils.bind(self.use_winopts, self, opts))
+    self.emitter:once("post_open", function() self:use_winopts(opts) end)
     return
   end
 

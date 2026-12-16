@@ -18,13 +18,10 @@ M.views = {}
 
 function M.diffview_open(args)
   local default_args = config.get_config().default_args.DiffviewOpen
-  local argo = arg_parser.parse(utils.flatten({ default_args, args }))
+  local argo = arg_parser.parse(utils.vec_join(default_args, args))
   local rev_arg = argo.args[1]
 
-  logger:info("[command call] :DiffviewOpen " .. table.concat(utils.flatten({
-    default_args,
-    args,
-  }), " "))
+  logger:info("[command call] :DiffviewOpen " .. table.concat(utils.vec_join(default_args, args), " "))
 
   local err, adapter = vcs.get_adapter({
     cmd_ctx = {
@@ -69,12 +66,9 @@ end
 ---@param args string[]
 function M.file_history(range, args)
   local default_args = config.get_config().default_args.DiffviewFileHistory
-  local argo = arg_parser.parse(utils.flatten({ default_args, args }))
+  local argo = arg_parser.parse(utils.vec_join(default_args, args))
 
-  logger:info("[command call] :DiffviewFileHistory " .. table.concat(utils.flatten({
-    default_args,
-    args,
-  }), " "))
+  logger:info("[command call] :DiffviewFileHistory " .. table.concat(utils.vec_join(default_args, args), " "))
 
   local err, adapter = vcs.get_adapter({
     cmd_ctx = {
@@ -198,7 +192,7 @@ end
 ---@param ignore? vcs.File[]
 ---@return boolean
 function M.is_buf_in_use(bufnr, ignore)
-  local ignore_map = ignore and utils.vec_slice(ignore) or {}
+  local ignore_map = ignore and vim.list_slice(ignore) or {}
   utils.add_reverse_lookup(ignore_map)
 
   for _, view in ipairs(M.views) do

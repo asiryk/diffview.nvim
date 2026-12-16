@@ -98,7 +98,7 @@ function GitAdapter.run_bootstrap()
     return err(fmt("Configured `git_cmd` is not executable: '%s'", git_cmd[1]))
   end
 
-  local out = utils.job(utils.flatten({ git_cmd, "version" }))
+  local out = utils.job(utils.vec_join(git_cmd, "version"))
   bs.version_string = out[1] and out[1]:match("git version (%S+)") or nil
 
   if not bs.version_string then
@@ -177,10 +177,10 @@ local gitdir_memo = {}
 ---@return string?
 local function get_toplevel(path)
   -- `rev-parse` answers both queries in one invocation, in flag order.
-  local out, code = utils.job(utils.flatten({
+  local out, code = utils.job(utils.vec_join(
     config.get_config().git_cmd,
-    { "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir" },
-  }), path)
+    { "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir" }
+  ), path)
   if code ~= 0 then
     return nil
   end
@@ -487,8 +487,8 @@ end
 ---@param keep_diff? boolean
 ---@return GitAdapter.LogData data
 local function structure_fh_data(stat_data, keep_diff)
-  local right_hash, left_hash, merge_hash = unpack(utils.str_split(stat_data[1]))
-  local time_offset = utils.str_split(stat_data[4])[3]
+  local right_hash, left_hash, merge_hash = unpack(vim.split(stat_data[1], "%s+"))
+  local time_offset = vim.split(stat_data[4], "%s+")[3]
 
   ---@type GitAdapter.LogData
   local ret = {
@@ -600,7 +600,7 @@ function GitAdapter:stream_fh_data(state)
     cwd = self.ctx.toplevel,
     log_opt = { label = "GitAdapter:incremental_fh_data()" },
     on_stdout = on_stdout,
-    on_exit = utils.hard_bind(stream.close, stream),
+    on_exit = function() stream:close() end,
   })
 
   job:start()
@@ -678,7 +678,7 @@ function GitAdapter:stream_line_trace_data(state)
     cwd = self.ctx.toplevel,
     log_opt = { label = "GitAdapter:incremental_line_trace_data()" },
     on_stdout = on_stdout,
-    on_exit = utils.hard_bind(stream.close, stream),
+    on_exit = function() stream:close() end,
   })
 
   job:start()
@@ -725,7 +725,7 @@ function GitAdapter:file_history_dry_run(log_opt)
     fmt("Flags: %s", table.concat(options, " "))
   )
 
-  log_options = utils.tbl_clone(log_options) --[[@as GitLogOptions ]]
+  log_options = vim.tbl_extend("force", {}, log_options) --[[@as GitLogOptions ]]
   log_options.max_count = 1
   options = self:prepare_fh_options(log_options, single_file).flags
 
@@ -1159,7 +1159,7 @@ function GitAdapter:parse_fh_data(data, commit, state)
       ---@cast idx integer
       j = j + 1
       if j == offset then
-        namestat_fields = utils.str_split(line:sub(idx), "\t")
+        namestat_fields = vim.split(line:sub(idx), "\t", { plain = true })
         break
       end
     end
@@ -1981,7 +1981,7 @@ function GitAdapter:is_binary(path, rev)
     cmd[#cmd+1] = rev.commit
   end
 
-  utils.vec_push(cmd, "--", path)
+  vim.list_extend(cmd, { "--", path })
 
   local _, code = self:exec_sync(cmd, { cwd = self.ctx.toplevel, silent = true })
   return code ~= 0

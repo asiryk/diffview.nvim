@@ -31,7 +31,7 @@ function Condvar:notify_all()
   end
 
   if #self.handles > len then
-    self.handles = utils.vec_slice(self.handles, len + 1)
+    self.handles = vim.list_slice(self.handles, len + 1)
   else
     self.handles = {}
   end

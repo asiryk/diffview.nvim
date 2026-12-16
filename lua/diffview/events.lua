@@ -163,7 +163,7 @@ end
 ---@param args table
 ---@return Listener[]
 local function filter_call(listeners, event, args)
-  listeners = utils.vec_slice(listeners) --[[@as Listener[] ]]
+  listeners = vim.list_slice(listeners) --[[@as Listener[] ]]
   local result = {}
 
   for i = 1, #listeners do

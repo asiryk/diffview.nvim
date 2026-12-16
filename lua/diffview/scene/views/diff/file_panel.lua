@@ -121,21 +121,21 @@ function FilePanel:update_components()
     self.files.working_tree:update_statuses()
     self.files.staged_tree:update_statuses()
 
-    conflicting_files = utils.tbl_merge(
+    conflicting_files = vim.list_extend(
       { name = "files" },
       self.files.conflicting_tree:create_comp_schema({
         flatten_dirs = self.tree_options.flatten_dirs,
       })
     )
 
-    working_files = utils.tbl_merge(
+    working_files = vim.list_extend(
       { name = "files" },
       self.files.working_tree:create_comp_schema({
         flatten_dirs = self.tree_options.flatten_dirs,
       })
     )
 
-    staged_files = utils.tbl_merge(
+    staged_files = vim.list_extend(
       { name = "files" },
       self.files.staged_tree:create_comp_schema({
         flatten_dirs = self.tree_options.flatten_dirs,
@@ -310,7 +310,7 @@ function FilePanel:highlight_file(file)
               dir.context.collapsed = false
             end
 
-            dir = utils.tbl_access(dir, { "parent", "parent" })
+            dir = vim.tbl_get(dir, "parent", "parent")
           end
 
           if was_concealed then

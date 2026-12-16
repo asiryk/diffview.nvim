@@ -474,7 +474,7 @@ function M.extend_keymaps(...)
         ctx.expanded[mode .. " " .. map[2]] = utils.vec_join(
           mode,
           map[2],
-          utils.vec_slice(map, 3)
+          vim.list_slice(map, 3)
         )
       end
     end
@@ -494,7 +494,7 @@ function M.setup(user_config)
 
   M._config = vim.tbl_deep_extend(
     "force",
-    utils.tbl_deep_clone(M.defaults),
+    vim.deepcopy(M.defaults),
     user_config
   )
   ---@type EventEmitter
@@ -535,7 +535,7 @@ function M.setup(user_config)
     M._config.key_bindings = nil
   end
 
-  local user_log_options = utils.tbl_access(user_config, "file_history_panel.log_options")
+  local user_log_options = vim.tbl_get(user_config, "file_history_panel", "log_options")
   if user_log_options then
     local top_options = {
       "single_file",
@@ -630,11 +630,11 @@ function M.setup(user_config)
   if M._config.keymaps.disable_defaults then
     for name, _ in pairs(M._config.keymaps) do
       if name ~= "disable_defaults" then
-        M._config.keymaps[name] = utils.tbl_access(user_config, { "keymaps", name }) or {}
+        M._config.keymaps[name] = vim.tbl_get(user_config, "keymaps", name) or {}
       end
     end
   else
-    M._config.keymaps = utils.tbl_clone(M.defaults.keymaps)
+    M._config.keymaps = vim.tbl_extend("force", {}, M.defaults.keymaps)
   end
 
   -- Merge default and user keymaps
@@ -642,7 +642,7 @@ function M.setup(user_config)
     if type(name) == "string" and type(keymap) == "table" then
       M._config.keymaps[name] = M.extend_keymaps(
         keymap,
-        utils.tbl_access(user_config, { "keymaps", name }) or {}
+        vim.tbl_get(user_config, "keymaps", name) or {}
       )
     end
   end

@@ -508,15 +508,15 @@ function M.parse_conflicts(lines, winid)
     if last == -1 then return end
 
     if data.ours.first and data.ours.last and data.ours.first < data.ours.last then
-      data.ours.content = utils.vec_slice(lines, data.ours.first + 1, data.ours.last)
+      data.ours.content = vim.list_slice(lines, data.ours.first + 1, data.ours.last)
     end
 
     if data.base.first and data.base.last and data.base.first < data.base.last then
-      data.base.content = utils.vec_slice(lines, data.base.first + 1, data.base.last)
+      data.base.content = vim.list_slice(lines, data.base.first + 1, data.base.last)
     end
 
     if data.theirs.first and data.theirs.last and data.theirs.first < data.theirs.last - 1 then
-      data.theirs.content = utils.vec_slice(lines, data.theirs.first + 1, data.theirs.last - 1)
+      data.theirs.content = vim.list_slice(lines, data.theirs.first + 1, data.theirs.last - 1)
     end
 
     if cursor then

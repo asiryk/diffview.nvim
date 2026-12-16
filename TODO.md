@@ -76,7 +76,7 @@ built-ins but behave differently:
 |---|---|---|
 | `flatten` (11 callers) | `vim.iter(t):flatten(math.huge):totable()` | skips falsy values, walks only the array part; `Iter:flatten` errors on dict-like tables |
 | `str_split` (6) | `vim.split(s, sep)` | empty matches, leading/trailing separators |
-| `vec_slice` (14) | `vim.list_slice` | callers that pass **negative** indices |
+
 | `tbl_access` (11) | `vim.tbl_get` | callers that pass dotted string paths |
 | `tbl_clone` (4) | `vim.tbl_extend("force", {}, t)` | — |
 | `vec_indexof` (14) | none | keep, or inline |

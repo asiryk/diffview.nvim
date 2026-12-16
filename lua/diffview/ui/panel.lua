@@ -145,7 +145,7 @@ function Panel:get_config()
   if vim.is_callable(self.config_producer) then
     config = self.config_producer()
   elseif type(self.config_producer) == "table" then
-    config = utils.tbl_deep_clone(self.config_producer)
+    config = vim.deepcopy(self.config_producer)
   end
 
   ---@cast config table

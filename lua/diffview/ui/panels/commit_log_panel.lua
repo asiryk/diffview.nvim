@@ -88,7 +88,7 @@ CommitLogPanel.update = async.void(function(self, args)
     return
   end
 
-  self.job_out = utils.vec_slice(job.stdout)
+  self.job_out = vim.list_slice(job.stdout)
 
   if not next(self.job_out) then
     utils.info("No log content available for these changes.")
@@ -113,7 +113,7 @@ function CommitLogPanel:render()
   self.render_data:clear()
 
   if self.job_out then
-    self.render_data.lines = utils.vec_slice(self.job_out)
+    self.render_data.lines = vim.list_slice(self.job_out)
   end
 end
 

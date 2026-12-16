@@ -374,7 +374,7 @@ end
 ---components.
 ---@param components RenderComponent[]
 function M.create_cursor_constraint(components)
-  local stack = utils.vec_slice(components, 1)
+  local stack = vim.list_slice(components, 1)
   utils.merge_sort(stack, function(a, b)
     return a.lstart <= b.lstart
   end)
@@ -422,7 +422,7 @@ function M.create_cursor_constraint(components)
     end
 
     if not top and target.comp then
-      return utils.clamp(line_to + 1, target.comp.lstart + 1, target.comp.lend)
+      return math.min(math.max(line_to + 1, target.comp.lstart + 1), target.comp.lend)
     elseif top then
       if line_to < line_from then
         -- moving up
@@ -431,7 +431,7 @@ function M.create_cursor_constraint(components)
         else
           target = top
         end
-        return utils.clamp(line_to + 1, target.comp.lstart + 1, target.comp.lend)
+        return math.min(math.max(line_to + 1, target.comp.lstart + 1), target.comp.lend)
       else
         -- moving down
         if line_to >= bot.comp.lend and bot.idx < #fstack then
@@ -439,7 +439,7 @@ function M.create_cursor_constraint(components)
         else
           target = bot
         end
-        return utils.clamp(line_to + 1, target.comp.lstart + 1, target.comp.lend)
+        return math.min(math.max(line_to + 1, target.comp.lstart + 1), target.comp.lend)
       end
     end
 

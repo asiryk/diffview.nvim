@@ -189,7 +189,7 @@ function M.jumpto_conflict(num, use_delta)
 
       if #conflicts > 0 then
         if not use_delta then
-          next_idx = utils.clamp(num, 1, #conflicts)
+          next_idx = math.min(math.max(num, 1), #conflicts)
         else
           local delta = num
 
@@ -198,7 +198,7 @@ function M.jumpto_conflict(num, use_delta)
           end
 
           if (delta < 0 and cur_idx < 1) or (delta > 0 and cur_idx > #conflicts) then
-            cur_idx = utils.clamp(cur_idx, 1, #conflicts)
+            cur_idx = math.min(math.max(cur_idx, 1), #conflicts)
           end
 
           next_idx = (cur_idx + delta - 1) % #conflicts + 1
@@ -462,16 +462,14 @@ function M.diffget(target)
       local range
 
       if api.nvim_get_mode().mode:match("^[vV]") then
-        range = ("%d,%d"):format(unpack(utils.vec_sort({
-          vim.fn.line("."),
-          vim.fn.line("v")
-        })))
+        local a, b = vim.fn.line("."), vim.fn.line("v")
+        range = ("%d,%d"):format(math.min(a, b), math.max(a, b))
       end
 
       vim.cmd(("%sdiffget %d"):format(range or "", bufnr))
 
       if range then
-        api.nvim_feedkeys(utils.t("<esc>"), "n", false)
+        api.nvim_feedkeys(vim.keycode("<esc>"), "n", false)
       end
     end
   end

@@ -33,7 +33,7 @@ end
 ---@param src table|function
 function Stream:create_src(src)
   if type(src) == "table" then
-    if utils.islist(src) then
+    if vim.islist(src) then
       local itr = ipairs(src)
 
       return function()

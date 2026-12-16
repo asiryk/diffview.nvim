@@ -24,7 +24,7 @@ function LogEntry:init(opt)
   self.files = opt.files
   self.folded = true
   self.single_file = opt.single_file
-  self.nulled = utils.sate(opt.nulled, false)
+  self.nulled = vim.nonnil(opt.nulled, false)
   self:update_status()
   self:update_stats()
 end

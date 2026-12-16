@@ -165,7 +165,7 @@ function Logger.dstring(object)
 
     if mt and mt.__tostring then
       return tostring(object)
-    elseif utils.islist(object) then
+    elseif vim.islist(object) then
       if #object == 0 then return "[]" end
       local s = ""
 

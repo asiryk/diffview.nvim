@@ -317,7 +317,7 @@ return function(view)
         if not dir.collapsed then
           view.panel:set_item_fold(dir, false)
         else
-          local dir_parent = utils.tbl_access(comp, "parent.parent")
+          local dir_parent = vim.tbl_get(comp, "parent", "parent")
           if dir_parent and dir_parent.name == "directory" then
             view.panel:set_item_fold(dir_parent.context, false)
           end

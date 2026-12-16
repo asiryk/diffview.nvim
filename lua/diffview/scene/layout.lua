@@ -142,9 +142,7 @@ end
 
 ---@return vcs.File[]
 function Layout:files()
-  return utils.tbl_fmap(self.windows, function(v)
-    return v.file
-  end)
+  return vim.iter(self.windows):map(function(v) return v.file end):totable()
 end
 
 ---Check if the buffers for all the files in the layout are loaded.

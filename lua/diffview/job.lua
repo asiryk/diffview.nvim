@@ -82,7 +82,7 @@ function Job:init(opt)
   self.env = opt.env and prepare_env(opt.env) or prepare_env(uv.os_environ())
   self.retry = opt.retry or 0
   self.writer = opt.writer
-  self.buffered_std = utils.sate(opt.buffered_std, true)
+  self.buffered_std = vim.nonnil(opt.buffered_std, true)
   self.on_stdout_listeners = {}
   self.on_stderr_listeners = {}
   self.on_exit_listeners = {}
@@ -217,7 +217,7 @@ end
 ---@param kind StdioKind
 function Job:handle_reader(pipe, out, kind)
   if self.buffered_std then
-    pipe:read_start(utils.bind(self.buffered_reader, self, pipe, out))
+    pipe:read_start(function(...) self:buffered_reader(pipe, out, ...) end)
   else
     local listeners = ({
       out = self.on_stdout_listeners,

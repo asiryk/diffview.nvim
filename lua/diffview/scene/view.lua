@@ -45,8 +45,8 @@ function View:init(opt)
   opt = opt or {}
   self.emitter = opt.emitter or EventEmitter()
   self.default_layout = opt.default_layout or View.get_default_layout()
-  self.ready = utils.sate(opt.ready, false)
-  self.closing = utils.sate(opt.closing, Signal())
+  self.ready = vim.nonnil(opt.ready, false)
+  self.closing = vim.nonnil(opt.closing, Signal())
 
   local function wrap_event(event)
     DiffviewGlobal.emitter:on(event, function(_, view, ...)
