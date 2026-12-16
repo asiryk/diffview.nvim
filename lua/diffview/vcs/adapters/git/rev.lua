@@ -82,7 +82,7 @@ end
 ---@param adapter GitAdapter
 ---@return Rev?
 function GitRev.from_name(name, adapter)
-  local out, code = adapter:exec_sync({ "rev-parse", "--revs-only", name }, adapter.ctx.toplevel)
+  local out, code = adapter:exec_sync({ "rev-parse", "--revs-only", name }, { cwd = adapter.ctx.toplevel, silent = true })
 
   if code ~= 0 then
     return
@@ -119,7 +119,7 @@ function GitRev:is_head(adapter)
     return false
   end
 
-  local out, code = adapter:exec_sync({ "rev-parse", "HEAD", "--" }, adapter.ctx.toplevel)
+  local out, code = adapter:exec_sync({ "rev-parse", "HEAD", "--" }, { cwd = adapter.ctx.toplevel, silent = true })
 
   if code ~= 0 or not (out[2] ~= nil or out[1] and out[1] ~= "") then
     return

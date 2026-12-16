@@ -20,7 +20,7 @@ local vcs_utils = require("diffview.vcs.utils")
 local api = vim.api
 local await = async.await
 local fmt = string.format
-local logger = DiffviewGlobal.logger
+local logger = require("diffview.logger")
 local uv = vim.uv
 
 local M = {}
@@ -88,7 +88,7 @@ function GitAdapter.run_bootstrap()
   local function err(msg)
     if msg then
       bs.err = msg
-      logger:error("[GitAdapter] " .. bs.err)
+      logger.error("[GitAdapter] " .. bs.err)
     end
   end
 
@@ -178,7 +178,7 @@ local function get_toplevel(path)
   local out, code = utils.job(utils.vec_join(
     config.get_config().git_cmd,
     { "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir" }
-  ), path)
+  ), { cwd = path, silent = true })
   if code ~= 0 then
     return nil
   end
@@ -307,8 +307,8 @@ end
 ---@return boolean ok, string[] output
 function GitAdapter:verify_rev_arg(rev_arg)
   local out, code = self:exec_sync({ "rev-parse", "--revs-only", rev_arg }, {
-    log_opt = { label = "GitAdapter:verify_rev_arg()" },
     cwd = self.ctx.toplevel,
+    silent = true,
   })
   return code == 0 and (out[2] ~= nil or out[1] and out[1] ~= ""), out
 end
@@ -551,12 +551,7 @@ function GitAdapter:stream_fh_data(state)
     ---@param kill? boolean Shutdown signal
     on_close = function(kill)
       if kill then
-        if job:is_running() then
-          logger:warn("Received shutdown signal. Killing file history jobs...")
-          job:kill(64)
-        else
-          logger:warn("Received shutdown signal, but no jobs are running. Nothing to do.")
-        end
+        job:kill(64)
 
         stream:push({ JobStatus.KILLED })
         return
@@ -630,12 +625,7 @@ function GitAdapter:stream_line_trace_data(state)
     ---@param kill? boolean Shutdown signal
     on_close = function(kill)
       if kill then
-        if job:is_running() then
-          logger:warn("Received shutdown signal. Killing file history jobs...")
-          job:kill(64)
-        else
-          logger:warn("Received shutdown signal, but no jobs are running. Nothing to do.")
-        end
+        job:kill(64)
 
         stream:push({ JobStatus.KILLED })
         return
@@ -752,13 +742,7 @@ function GitAdapter:file_history_dry_run(log_opt)
   })
 
   local ok = code == 0 and #out > 0
-
-  if not ok then
-    logger:fmt_debug("[%s] Dry run failed.", context)
-  end
-
   return ok, table.concat(description, ", ")
-
 end
 
 ---@param range? { [1]: integer, [2]: integer }
@@ -767,8 +751,6 @@ end
 function GitAdapter:file_history_options(range, paths, argo)
   local cfile = vim.fn.expand("%")
   cfile = vim.uv.fs_readlink(cfile) or cfile
-
-  logger:fmt_debug("Found git top-level: %s", utils.str_quote(self.ctx.toplevel))
 
   local rel_paths = vim.tbl_map(function(v)
     return vim.fs.relpath(".", v) or v
@@ -782,8 +764,6 @@ function GitAdapter:file_history_options(range, paths, argo)
       utils.err(fmt("Bad revision: %s", utils.str_quote(range_arg)))
       return
     end
-
-    logger:fmt_debug("Verified range rev: %s", range_arg)
   end
 
   local log_flag_names = {
@@ -897,11 +877,6 @@ GitAdapter.file_history_worker = async.void(function(self, out_stream, opt)
     single_file = single_file,
   }
 
-  logger:info(
-    "[FileHistory] Updating with options:",
-    vim.inspect(state.prepared_log_opts, { newline = " ", indent = "" })
-  )
-
   ---@type AsyncListStream
   local in_stream
 
@@ -932,7 +907,6 @@ GitAdapter.file_history_worker = async.void(function(self, out_stream, opt)
     end
 
     if status == JobStatus.KILLED then
-      logger:warn("File history processing was killed.")
       out_stream:push({ status })
       out_stream:close()
       return
@@ -964,8 +938,6 @@ GitAdapter.file_history_worker = async.void(function(self, out_stream, opt)
 
       if is_trace and is_merge then goto continue end
 
-      logger:fmt_warn("Received malformed or insufficient data for '%s'! Retrying...", rev_arg)
-      logger:debug(new_data)
       err, new_data = await(
         self:fh_retry_commit(rev_arg, state, {
           is_merge = is_merge,
@@ -976,12 +948,12 @@ GitAdapter.file_history_worker = async.void(function(self, out_stream, opt)
 
       if err then
         if err.name == "job_fail" then
-          logger:error(err.msg)
+          logger.error(err.msg)
           out_stream:push({ JobStatus.ERROR, nil, err.msg })
           out_stream:close()
           return
         elseif err.name == "bad_data" then
-          logger:warn(err.msg)
+          logger.warn(err.msg)
           utils.warn(
             fmt(
               "Encountered malformed data while parsing commit '%s'!"
@@ -1216,7 +1188,6 @@ function GitAdapter:parse_fh_data(data, commit, state)
 
   if state.path_args[1] then
     -- If path args are provided we never want to show empty log entries.
-    logger:warn("[GitAdapter:parse_fh_data()] Encountered commit with no file data:", data)
     return false, "Found no relevant file data with given path args!"
   end
 
@@ -1272,8 +1243,6 @@ function GitAdapter:parse_fh_line_trace_data(data, commit, state)
     })
   end
 
-  logger:debug("[GitAdapter:parse_fh_data] Encountered commit with no file data:", data)
-
   return false, "Missing file data!"
 end
 
@@ -1289,8 +1258,6 @@ function GitAdapter:diffview_options(argo)
   if not (left and right) then
     return
   end
-
-  logger:fmt_debug("Parsed revs: left = %s, right = %s", left, right)
 
   ---@type DiffViewOptions
   local options = {
@@ -1325,7 +1292,8 @@ function GitAdapter:head_rev()
 
   local out, code = self:exec_sync(
     { "rev-parse", "HEAD", "--" },
-    { cwd = self.ctx.toplevel, retry = 2, fail_on_empty = true }
+    -- Fails in a repo with no commits yet; callers handle that.
+    { cwd = self.ctx.toplevel, fail_on_empty = true, silent = true }
   )
 
   if code ~= 0 then
@@ -1350,8 +1318,8 @@ function GitAdapter:file_blob_hash(path, rev_arg)
     fmt("%s:%s", rev_arg or "", path)
   }, {
     cwd = self.ctx.toplevel,
-    retry = 2,
     fail_on_empty = true,
+    silent = true,
   })
 
   if code ~= 0 then return end
@@ -1378,7 +1346,7 @@ function GitAdapter:symmetric_diff_revs(rev_arg)
 
   out, code, stderr = self:exec_sync(
     { "merge-base", r1, r2 },
-    { cwd = self.ctx.toplevel, fail_on_empty = true, retry = 2 }
+    { cwd = self.ctx.toplevel, fail_on_empty = true, silent = true }
   )
   if code ~= 0 then
     return err()
@@ -1387,7 +1355,7 @@ function GitAdapter:symmetric_diff_revs(rev_arg)
 
   out, code, stderr = self:exec_sync(
     { "rev-parse", "--revs-only", r2 },
-    { cwd = self.ctx.toplevel, fail_on_empty = true, retry = 2 }
+    { cwd = self.ctx.toplevel, fail_on_empty = true, silent = true }
   )
   if code ~= 0 then
     return err()
@@ -1446,7 +1414,7 @@ function GitAdapter:parse_revs(rev_arg, opt)
   else
     local rev_strings, code, stderr = self:exec_sync(
       { "rev-parse", "--revs-only", rev_arg },
-      { cwd = self.ctx.toplevel, fail_on_empty = true, retry = 2 }
+      { cwd = self.ctx.toplevel, fail_on_empty = true, silent = true }
     )
     if code ~= 0 then
       utils.err(utils.vec_join(
@@ -1769,7 +1737,6 @@ GitAdapter.tracked_files = async.wrap(function(self, left, right, args, kind, op
       ok, err = false, { "Inbalance in diff data!" }
     end
     if ok or attempt == 3 then break end
-    logger:fmt_error("(%d/2) Retrying failed jobs...", attempt)
     vim.async.sleep(1)
   end
 
@@ -2104,7 +2071,6 @@ end
 ---@param opt? RevCompletionSpec
 function GitAdapter:rev_candidates(arg_lead, opt)
   opt = vim.tbl_extend("keep", opt or {}, { accept_range = false }) --[[@as RevCompletionSpec ]]
-  logger:lvl(1):debug("[completion] Revision candidates requested.")
 
   -- stylua: ignore start
   local targets = {

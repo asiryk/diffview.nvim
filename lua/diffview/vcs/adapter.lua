@@ -10,7 +10,7 @@ local arg_parser = lazy.require("diffview.arg_parser") ---@module "diffview.arg_
 local utils = lazy.require("diffview.utils") ---@module "diffview.utils"
 local vcs_utils = lazy.require("diffview.vcs.utils") ---@module "diffview.vcs.utils"
 
-local logger = DiffviewGlobal.logger
+local logger = require("diffview.logger")
 
 local M = {}
 
@@ -155,7 +155,7 @@ function VCSAdapter:exec_sync(args, cwd_or_opt)
   local cmd = utils.flatten({ self:get_command(), args })
 
   if not self.class.bootstrap.ok then
-    logger:error(
+    logger.error(
       ("[VCSAdapter] Can't exec adapter command because bootstrap failed! Cmd: %s")
       :format(table.concat(cmd, " "))
     )
@@ -178,7 +178,6 @@ function VCSAdapter:handle_co(thread, ok, result)
       debug.traceback(thread, result, 1)
     )
     utils.err(err_msg, true)
-    logger:error(table.concat(err_msg, "\n"))
   end
   return ok, result
 end

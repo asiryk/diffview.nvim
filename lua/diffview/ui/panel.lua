@@ -1,12 +1,10 @@
 local EventEmitter = require("diffview.events").EventEmitter
 local File = require("diffview.vcs.file").File
-local PerfTimer = require("diffview.perf").PerfTimer
 local oop = require("diffview.oop")
 local renderer = require("diffview.renderer")
 local utils = require("diffview.utils")
 
 local api = vim.api
-local logger = DiffviewGlobal.logger
 
 local M = {}
 
@@ -15,8 +13,6 @@ local uid_counter = 0
 ---@alias PanelConfig PanelFloatSpec|PanelSplitSpec
 ---@alias PanelType "split"|"float"
 
----@type PerfTimer
-local perf = PerfTimer("[Panel] redraw")
 
 ---@class Panel : diffview.Object
 ---@field type PanelType
@@ -393,10 +389,7 @@ function Panel:redraw()
   if not self.render_data then
     return
   end
-  perf:reset()
   renderer.render(self.bufid, self.render_data)
-  perf:time()
-  logger:lvl(10):debug(perf)
 end
 
 ---Update components, render and redraw.

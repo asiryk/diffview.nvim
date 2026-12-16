@@ -9,7 +9,6 @@ local vcs = lazy.require("diffview.vcs") ---@module "diffview.vcs"
 local utils = lazy.require("diffview.utils") ---@module "diffview.utils"
 
 local api = vim.api
-local logger = DiffviewGlobal.logger
 
 local M = {}
 
@@ -21,7 +20,6 @@ function M.diffview_open(args)
   local argo = arg_parser.parse(utils.vec_join(default_args, args))
   local rev_arg = argo.args[1]
 
-  logger:info("[command call] :DiffviewOpen " .. table.concat(utils.vec_join(default_args, args), " "))
 
   local err, adapter = vcs.get_adapter({
     cmd_ctx = {
@@ -57,7 +55,6 @@ function M.diffview_open(args)
   end
 
   table.insert(M.views, v)
-  logger:debug("DiffView instantiation successful!")
 
   return v
 end
@@ -68,7 +65,6 @@ function M.file_history(range, args)
   local default_args = config.get_config().default_args.DiffviewFileHistory
   local argo = arg_parser.parse(utils.vec_join(default_args, args))
 
-  logger:info("[command call] :DiffviewFileHistory " .. table.concat(utils.vec_join(default_args, args), " "))
 
   local err, adapter = vcs.get_adapter({
     cmd_ctx = {
@@ -100,7 +96,6 @@ function M.file_history(range, args)
   end
 
   table.insert(M.views, v)
-  logger:debug("FileHistoryView instantiation successful!")
 
   return v
 end

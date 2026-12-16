@@ -5,7 +5,6 @@ local FHOptionPanel = lazy.access("diffview.scene.views.file_history.option_pane
 local JobStatus = lazy.access("diffview.vcs.utils", "JobStatus") ---@type JobStatus|LazyModule
 local LogEntry = lazy.access("diffview.vcs.log_entry", "LogEntry") ---@type LogEntry|LazyModule
 local Panel = lazy.access("diffview.ui.panel", "Panel") ---@type Panel|LazyModule
-local PerfTimer = lazy.access("diffview.perf", "PerfTimer") ---@type PerfTimer|LazyModule
 local config = lazy.require("diffview.config") ---@module "diffview.config"
 local debounce = lazy.require("diffview.debounce") ---@module "diffview.debounce"
 local oop = lazy.require("diffview.oop") ---@module "diffview.oop"
@@ -16,14 +15,9 @@ local utils = lazy.require("diffview.utils") ---@module "diffview.utils"
 local api = vim.api
 local await = async.await
 local fmt = string.format
-local logger = DiffviewGlobal.logger
 
 local M = {}
 
----@type PerfTimer
-local perf_render = PerfTimer("[FileHistoryPanel] render")
----@type PerfTimer
-local perf_update = PerfTimer("[FileHistoryPanel] update")
 
 ---@alias FileHistoryPanel.CurItem { [1]: LogEntry, [2]: FileEntry }
 
@@ -193,7 +187,6 @@ end
 ---@param self FileHistoryPanel
 ---@param callback function
 FileHistoryPanel.update_entries = async.wrap(function(self, callback)
-  perf_update:reset()
   self.pending_updates = self.pending_updates + 1
 
   for _, entry in ipairs(self.entries) do
@@ -245,12 +238,6 @@ FileHistoryPanel.update_entries = async.wrap(function(self, callback)
       break
     elseif status == JobStatus.SUCCESS then
       ret = { self.entries, status }
-      perf_update:time()
-      logger:fmt_info(
-        "[FileHistory] Completed update for %d entries successfully (%.3f ms).",
-        #self.entries,
-        perf_update.final_time
-      )
     elseif status == JobStatus.PROGRESS then
       ---@cast entry -?
       local was_empty = #self.entries == 0
@@ -534,10 +521,7 @@ function FileHistoryPanel:toggle_entry_fold(entry)
 end
 
 function FileHistoryPanel:render()
-  perf_render:reset()
   panel_renderer.file_history_panel(self)
-  perf_render:time()
-  logger:lvl(10):debug(perf_render)
 end
 
 ---@return LogOptions

@@ -3,13 +3,17 @@ local oop = require("diffview.oop")
 
 local await = async.await
 local fmt = string.format
-local logger = DiffviewGlobal.logger
+local logger = require("diffview.logger")
 
 local M = {}
 
 ---@alias diffview.Job.OnOutCallback fun(err?: string, line: string, j: diffview.Job)
 ---@alias diffview.Job.OnExitCallback fun(j: diffview.Job, success: boolean, err?: string)
 ---@alias diffview.Job.FailCond fun(j: diffview.Job): boolean, string?
+
+---@class diffview.Job.LogOpt
+---@field label? string Prefixed to the log entry when the job fails.
+---@field silent? boolean Don't log a failure; for jobs that are expected to fail.
 
 ---A `vim.system()` process with line-split output, retries and logging.
 ---@class diffview.Job : Waitable
@@ -19,7 +23,7 @@ local M = {}
 ---@field cwd string
 ---@field retry integer
 ---@field check_status diffview.Job.FailCond
----@field log_opt Logger.log_job.Opt
+---@field log_opt diffview.Job.LogOpt
 ---@field writer? string|string[] Written to stdin, one line per item.
 ---@field on_stdout? diffview.Job.OnOutCallback Streams stdout line by line.
 ---@field stdout string[]
@@ -30,6 +34,7 @@ local M = {}
 ---@field _started boolean
 ---@field _done boolean
 ---@field _retry_count integer
+---@field _killed boolean
 local Job = oop.create_class("Job", async.Waitable)
 
 ---Predefined fail conditions.
@@ -63,11 +68,8 @@ function Job:init(opt)
   self._started = false
   self._done = false
   self._retry_count = 0
-  self.log_opt = vim.tbl_extend("keep", opt.log_opt or {}, {
-    func = "debug",
-    no_stdout = true,
-    debuginfo = debug.getinfo(3, "Sl"),
-  })
+  self._killed = false
+  self.log_opt = opt.log_opt or {}
 end
 
 ---@param data string
@@ -89,7 +91,7 @@ function Job:line_reader()
   end
 
   return function(err, data)
-    if err then logger:error("[Job:line_reader()] " .. err) end
+    if err then logger.error("[Job:line_reader()] " .. err) end
     if data then
       local lines = vim.split(partial .. data, "\r?\n")
       partial = table.remove(lines)
@@ -128,23 +130,15 @@ Job.start = async.wrap(function(self, callback)
     self.stderr = split_lines(res.stderr)
 
     local ok, err = self:is_success()
-    local log = self.log_opt.silent and logger.mock or logger --[[@as Logger ]]
 
-    if not ok then
-      log:error(err)
-      log:log_job(self, { func = "error", no_stdout = true, debuginfo = self.log_opt.debuginfo })
-
+    if not ok and not self._killed then
       if self._retry_count < self.retry then
         self._retry_count = self._retry_count + 1
-        log:fmt_warn("(%d/%d) Retrying job...", self._retry_count, self.retry)
         vim.defer_fn(function() self:start(callback) end, 1)
         return
-      elseif self.retry > 0 then
-        log:error("All retries failed!")
       end
-    else
-      if self._retry_count > 0 then log:info("Retry was successful!") end
-      log:log_job(self, self.log_opt)
+      ---@cast err -?
+      if not self.log_opt.silent then logger.job(self, err) end
     end
 
     self._retry_count = 0
@@ -182,6 +176,7 @@ end
 function Job:kill(code)
   if self.handle and self:is_running() then
     self.code = code
+    self._killed = true
     self.handle:kill("sigterm")
   end
 end

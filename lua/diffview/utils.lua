@@ -1,7 +1,7 @@
 local lazy = require("diffview.lazy")
 
 local Job = lazy.access("diffview.job", "Job") ---@type diffview.Job|LazyModule
-local logger = lazy.access(_G, { "DiffviewGlobal", "logger" }) ---@type Logger
+local logger = lazy.require("diffview.logger") ---@module "diffview.logger"
 
 local api = vim.api
 
@@ -38,7 +38,7 @@ function M.notify(msg, level, schedule)
   end
 
   if level == vim.log.levels.ERROR then
-    logger:error(msg)
+    logger.error(msg)
   end
 
   vim.notify(msg, level, { title = "diffview.nvim" })
@@ -225,10 +225,10 @@ end
 ---@class utils.job.Opt
 ---@field cwd string Working directory of the job.
 ---@field writer string|string[] Something that will write to the stdin of this job.
----@field silent boolean Supress log output.
+---@field silent boolean Don't log a failure.
 ---@field fail_on_empty boolean Return code 1 if stdout is empty.
 ---@field retry integer Number of times the job will be retried if it fails.
----@field log_opt Logger.log_job.Opt
+---@field log_opt diffview.Job.LogOpt
 
 ---@param cmd string[]
 ---@param cwd_or_opt? string|utils.job.Opt
@@ -248,10 +248,7 @@ function M.job(cmd, cwd_or_opt)
     retry = opt.retry,
     fail_cond = opt.fail_on_empty and Job.FAIL_COND.on_empty or nil,
     writer = opt.writer,
-    log_opt = vim.tbl_extend("keep", opt.log_opt or {}, {
-      silent = opt.silent,
-      debuginfo = debug.getinfo(2, "Sl"),
-    }),
+    log_opt = vim.tbl_extend("keep", opt.log_opt or {}, { silent = opt.silent }),
   })
 
   local ok = job:sync()

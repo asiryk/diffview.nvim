@@ -5,12 +5,9 @@ end
 local lazy = require("diffview.lazy")
 
 local EventEmitter = lazy.access("diffview.events", "EventEmitter") ---@type EventEmitter|LazyModule
-local Logger = lazy.access("diffview.logger", "Logger") ---@type Logger|LazyModule
 local config = lazy.require("diffview.config") ---@module "diffview.config"
 local diffview = lazy.require("diffview") ---@module "diffview"
 local utils = lazy.require("diffview.utils") ---@module "diffview.utils"
-
-local uv = vim.uv
 
 local function err(msg)
   msg = msg:gsub("'", "''")
@@ -30,19 +27,11 @@ if vim.fn.has("nvim-0.13") ~= 1 then
 end
 
 _G.DiffviewGlobal = {
-  ---Debug Levels:
-  ---0:     NOTHING
-  ---1:     NORMAL
-  ---5:     LOADING
-  ---10:    RENDERING & ASYNC
-  ---@diagnostic disable-next-line: missing-parameter
-  debug_level = tonumber((uv.os_getenv("DEBUG_DIFFVIEW"))) or 0,
   state = {},
   bootstrap_done = true,
   bootstrap_ok = true,
 }
 
-DiffviewGlobal.logger = Logger()
 DiffviewGlobal.emitter = EventEmitter()
 
 DiffviewGlobal.emitter:on_any(function(e, args)

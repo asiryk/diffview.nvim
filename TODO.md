@@ -34,7 +34,8 @@ Verify every change with `scripts/verify/` (see CLAUDE.md).
   lists with falsy holes, which `vim.iter():flatten()` rejects.
 - **`utils.merge_sort`**: stable; `table.sort` is not.
 - **`oop.lua`**, **`lazy.lua`** (`vim._defer_require` is private),
-  **`logger.lua`** (`vim.log` has only levels), **`debounce.lua`**.
+  **`logger.lua`** (a ~60-line failure log; `vim.log` has only levels),
+  **`debounce.lua`**.
 
 ## 2. Notes and possible next steps
 

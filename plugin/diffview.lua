@@ -52,6 +52,6 @@ end, { nargs = 0, bang = true })
 
 command("DiffviewLog", function()
   vim.cmd(("sp %s | norm! G"):format(
-    vim.fn.fnameescape(DiffviewGlobal.logger.outfile)
+    vim.fn.fnameescape(require("diffview.logger").outfile)
   ))
 end, { nargs = 0, bang = true })

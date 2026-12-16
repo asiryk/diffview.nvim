@@ -12,7 +12,6 @@ local utils = lazy.require("diffview.utils") ---@module "diffview.utils"
 local vcs = lazy.require("diffview.vcs") ---@module "diffview.vcs"
 
 local api = vim.api
-local logger = DiffviewGlobal.logger
 
 local M = {}
 
@@ -172,12 +171,7 @@ function M.get_adapter()
       vim.uv.fs_realpath(".")
     )
 
-    local err, adapter = vcs.get_adapter({ top_indicators = top_indicators })
-
-    if err then
-      logger:warn("[completion] Failed to create adapter: " .. err)
-    end
-
+    local _, adapter = vcs.get_adapter({ top_indicators = top_indicators })
     return adapter
 end
 

@@ -1,12 +1,9 @@
-local PerfTimer = require("diffview.perf").PerfTimer
 local config = require("diffview.config")
 local hl = require("diffview.hl")
 local stats_total = require("diffview.scene.views.stats_total")
 local utils = require("diffview.utils")
 
 local fmt = string.format
-local logger = DiffviewGlobal.logger
-local perf = PerfTimer("[FileHistoryPanel] Render internal")
 
 local cache = setmetatable({}, { __mode = "k" })
 
@@ -46,8 +43,6 @@ local function render_files(comp, files)
 
     comp:ln()
   end
-
-  perf:lap("files")
 end
 
 ---@param panel FileHistoryPanel
@@ -164,7 +159,6 @@ local function render_entries(panel, parent, entries, updating)
     end
 
     comp:ln()
-    perf:lap("entry " .. entry.commit.hash:sub(1, 7))
 
     if not entry.single_file and not entry.folded then
       render_files(entry_struct.files.comp, entry.files)
@@ -192,7 +186,6 @@ return {
       return
     end
 
-    perf:reset()
     panel.render_data:clear()
 
     if not cache[panel] then
@@ -259,14 +252,10 @@ return {
     end
 
     comp:ln()
-    perf:lap("header")
 
     if #panel.entries > 0 then
       render_entries(panel, panel.components.log.entries, panel.entries, panel.updating)
     end
-
-    perf:time()
-    logger:lvl(10):debug(perf)
   end,
 
   ---@param panel FHOptionPanel

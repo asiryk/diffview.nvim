@@ -7,7 +7,6 @@ local EventName = lazy.access("diffview.events", "EventName") ---@type EventName
 local FileDict = lazy.access("diffview.vcs.file_dict", "FileDict") ---@type FileDict|LazyModule
 local FileEntry = lazy.access("diffview.scene.file_entry", "FileEntry") ---@type FileEntry|LazyModule
 local FilePanel = lazy.access("diffview.scene.views.diff.file_panel", "FilePanel") ---@type FilePanel|LazyModule
-local PerfTimer = lazy.access("diffview.perf", "PerfTimer") ---@type PerfTimer|LazyModule
 local RevType = lazy.access("diffview.vcs.rev", "RevType") ---@type RevType|LazyModule
 local StandardView = lazy.access("diffview.scene.views.standard.standard_view", "StandardView") ---@type StandardView|LazyModule
 local config = lazy.require("diffview.config") ---@module "diffview.config"
@@ -19,7 +18,6 @@ local GitAdapter = lazy.access("diffview.vcs.adapters.git", "GitAdapter") ---@ty
 local api = vim.api
 local await = async.await
 local fmt = string.format
-local logger = DiffviewGlobal.logger
 
 local M = {}
 
@@ -327,8 +325,6 @@ DiffView.update_files = debounce.debounce_trailing(
       return
     end
 
-    ---@type PerfTimer
-    local perf = PerfTimer("[DiffView] Status Update")
     self:ensure_layout()
 
     -- If left is tracking HEAD and right is LOCAL: Update HEAD rev.
@@ -340,7 +336,6 @@ DiffView.update_files = debounce.debounce_trailing(
       else
         new_head = nil
       end
-      perf:lap("updated head rev")
     end
 
     local index_stat = vim.uv.fs_stat(self.adapter.ctx.dir .. "/index")
@@ -351,7 +346,6 @@ DiffView.update_files = debounce.debounce_trailing(
 
     if err then
       utils.err("Failed to update files in a diff view!", true)
-      logger:error("[DiffView] Failed to update files!")
       callback(err)
       return
     end
@@ -361,8 +355,6 @@ DiffView.update_files = debounce.debounce_trailing(
       callback({ "The update was cancelled." })
       return
     end
-
-    perf:lap("received new file list")
 
     local files = {
       { cur_files = self.files.conflicting, new_files = new_files.conflicting },
@@ -426,8 +418,6 @@ DiffView.update_files = debounce.debounce_trailing(
       while bi <= #v.new_files do keep() end
     end
 
-    perf:lap("updated file list")
-
     self.merge_ctx = next(new_files.conflicting) and self.adapter:get_merge_context() or nil
 
     if self.merge_ctx then
@@ -441,7 +431,6 @@ DiffView.update_files = debounce.debounce_trailing(
     self.panel:update_components()
     self.panel:render()
     self.panel:redraw()
-    perf:lap("panel redrawn")
     self.panel:reconstrain_cursor()
 
     if utils.vec_indexof(self.panel:ordered_file_list(), self.panel.cur_file) == -1 then
@@ -460,14 +449,6 @@ DiffView.update_files = debounce.debounce_trailing(
     self:set_file(self.panel.cur_file or self.panel:next_file(), false, not self.initialized)
 
     self.update_needed = false
-    perf:time()
-    logger:lvl(5):debug(perf)
-    logger:fmt_info(
-      "[%s] Completed update for %d files successfully (%.3f ms)",
-      self.class:name(),
-      self.files:len(),
-      perf.final_time
-    )
     self.emitter:emit("files_updated", self.files)
 
     callback()

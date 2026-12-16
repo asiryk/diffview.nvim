@@ -13,7 +13,7 @@ local utils = lazy.require("diffview.utils") ---@module "diffview.utils"
 local api = vim.api
 local await, pawait = async.await, async.pawait
 local fmt = string.format
-local logger = DiffviewGlobal.logger
+local logger = require("diffview.logger")
 
 local M = {}
 
@@ -102,7 +102,7 @@ Window.load_file = async.wrap(function(self, callback)
   end
 
   if not ok then
-    logger:error(err)
+    logger.error(err)
     utils.err(fmt("Failed to create diff buffer: '%s:%s'", self.file.rev, self.file.path), true)
   end
 
