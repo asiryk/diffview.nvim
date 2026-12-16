@@ -7,7 +7,6 @@ local GitRev = require("diffview.vcs.adapters.git.rev").GitRev
 local Job = require("diffview.job").Job
 local JobStatus = require("diffview.vcs.utils").JobStatus
 local LogEntry = require("diffview.vcs.log_entry").LogEntry
-local MultiJob = require("diffview.multi_job").MultiJob
 local RevType = require("diffview.vcs.rev").RevType
 local VCSAdapter = require("diffview.vcs.adapter").VCSAdapter
 local arg_parser = require("diffview.arg_parser")
@@ -1765,21 +1764,16 @@ GitAdapter.tracked_files = async.wrap(function(self, left, right, args, kind, op
     log_opt = log_opt,
   })
 
-  local multi_job = MultiJob(
-    { namestat_job, numstat_job },
-    {
-      retry = 2,
-      fail_cond = function()
-        local sign = utils.sign(#namestat_job.stdout - #numstat_job.stdout)
-        if sign == 0 then return true end
-        local failed = sign < 0 and namestat_job or numstat_job
-
-        return false, { failed }, "Inbalance in diff data!"
-      end,
-    }
-  )
-
-  local ok, err = await(multi_job)
+  local ok, err
+  for attempt = 1, 3 do
+    ok, err = await(Job.join({ namestat_job, numstat_job }))
+    if ok and #namestat_job.stdout ~= #numstat_job.stdout then
+      ok, err = false, { "Inbalance in diff data!" }
+    end
+    if ok or attempt == 3 then break end
+    logger:fmt_error("(%d/2) Retrying failed jobs...", attempt)
+    await(async.timeout(1))
+  end
 
   if not ok then
     callback(utils.vec_join(err, namestat_job.stderr, numstat_job.stderr), nil)

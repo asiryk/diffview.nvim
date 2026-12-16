@@ -5,7 +5,6 @@ local FileEntry = require("diffview.scene.file_entry").FileEntry
 local FlagOption = require("diffview.vcs.flag_option").FlagOption
 local HgRev = require('diffview.vcs.adapters.hg.rev').HgRev
 local Job = require("diffview.job").Job
-local MultiJob = require("diffview.multi_job").MultiJob
 local JobStatus = require('diffview.vcs.utils').JobStatus
 local LogEntry = require("diffview.vcs.log_entry").LogEntry
 local RevType = require("diffview.vcs.rev").RevType
@@ -438,8 +437,6 @@ function HgAdapter:stream_fh_data(state)
   local stream
   ---@type diffview.Job
   local namestat_job, numstat_job
-  ---@type MultiJob
-  local mjob
 
   local raw = {}
   local namestat_state = {
@@ -487,9 +484,10 @@ function HgAdapter:stream_fh_data(state)
     ---@param shutdown? SignalConsumer Shutdown signal
     on_close = function(shutdown)
       if shutdown and shutdown:check() then
-        if mjob:is_running() then
+        if namestat_job:is_running() or numstat_job:is_running() then
           logger:warn("Received shutdown signal. Killing file history jobs...")
-          mjob:kill(64)
+          namestat_job:kill(64)
+          numstat_job:kill(64)
         else
           logger:warn("Received shutdown signal, but no jobs are running. Nothing to do.")
         end
@@ -498,14 +496,15 @@ function HgAdapter:stream_fh_data(state)
         return
       end
 
-      local ok, err = mjob:is_success()
-      if mjob:is_done() and ok then on_stdout(nil, "\0") end
+      local ok = namestat_job.code == 0 and numstat_job.code == 0
+      local err = not ok and "Job(s) exited with a non-zero exit code!" or nil
+      if ok and namestat_job:is_done() and numstat_job:is_done() then on_stdout(nil, "\0") end
 
       if not ok then
         stream:push({
           JobStatus.ERROR,
           nil,
-          table.concat(utils.vec_join(err, mjob:stderr()), "\n")
+          table.concat(utils.vec_join(err, namestat_job.stderr, numstat_job.stderr), "\n")
         })
       else
         stream:push({ JobStatus.SUCCESS })
@@ -556,11 +555,7 @@ function HgAdapter:stream_fh_data(state)
     on_stdout = on_stdout,
   })
 
-  mjob = MultiJob(
-    { namestat_job, numstat_job },
-    { on_exit = function() stream:close() end }
-  )
-  mjob:start()
+  Job.join({ namestat_job, numstat_job }, function() stream:close() end)
 
   return stream
 end
