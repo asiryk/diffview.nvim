@@ -3,8 +3,6 @@ local lazy = require("diffview.lazy")
 local oop = require("diffview.oop")
 
 local CommitLogPanel = lazy.access("diffview.ui.panels.commit_log_panel", "CommitLogPanel") ---@type CommitLogPanel|LazyModule
-local Diff = lazy.access("diffview.diff", "Diff") ---@type Diff|LazyModule
-local EditToken = lazy.access("diffview.diff", "EditToken") ---@type EditToken|LazyModule
 local EventName = lazy.access("diffview.events", "EventName") ---@type EventName|LazyModule
 local FileDict = lazy.access("diffview.vcs.file_dict", "FileDict") ---@type FileDict|LazyModule
 local FileEntry = lazy.access("diffview.scene.file_entry", "FileEntry") ---@type FileEntry|LazyModule
@@ -377,76 +375,59 @@ DiffView.update_files = debounce.debounce_trailing(
     }
 
     for _, v in ipairs(files) do
-      -- We diff the old file list against the new file list in order to find
-      -- the most efficient way to morph the current list into the new. This
-      -- way we avoid having to discard and recreate buffers for files that
-      -- exist in both lists.
-      ---@param aa FileEntry
-      ---@param bb FileEntry
-      local diff = Diff(v.cur_files, v.new_files, function(aa, bb)
-        return aa.path == bb.path and aa.oldpath == bb.oldpath
-      end)
+      -- Diff the old file list against the new one to find the cheapest way to
+      -- morph one into the other. Entries in both lists keep their buffers.
+      local ids, n, text = {}, 0, {}
+      for i, list in ipairs({ v.cur_files, v.new_files }) do
+        local lines = {}
+        for _, e in ipairs(list) do
+          local key = e.path .. "\0" .. tostring(e.oldpath)
+          if not ids[key] then n = n + 1; ids[key] = tostring(n) end
+          lines[#lines + 1] = ids[key] .. "\n"
+        end
+        text[i] = table.concat(lines)
+      end
 
-      local script = diff:create_edit_script()
-      local ai = 1
-      local bi = 1
+      local ai, bi = 1, 1
 
-      for _, opr in ipairs(script) do
-        if opr == EditToken.NOOP then
-          -- Update status and stats
-          local a_stats = v.cur_files[ai].stats
-          local b_stats = v.new_files[bi].stats
+      ---Keep the current entry at `ai`, updating it from the new entry at `bi`.
+      local function keep()
+        local cur, new = v.cur_files[ai], v.new_files[bi]
+        cur.stats = cur.stats and vim.tbl_extend("force", cur.stats, new.stats or {}) or new.stats
+        cur.status = new.status
+        cur:validate_stage_buffers(index_stat)
+        if new_head then cur:update_heads(new_head) end
+        ai, bi = ai + 1, bi + 1
+      end
 
-          if a_stats then
-            v.cur_files[ai].stats = vim.tbl_extend("force", a_stats, b_stats or {})
-          else
-            v.cur_files[ai].stats = v.new_files[bi].stats
-          end
+      local hunks = vim.text.diff(text[1], text[2], { result_type = "indices", algorithm = "minimal" })
+      ---@cast hunks integer[][]
+      for _, h in ipairs(hunks) do
+        local count_a, start_b, count_b = h[2], h[3], h[4]
+        while bi < (count_b > 0 and start_b or start_b + 1) do keep() end
 
-          v.cur_files[ai].status = v.new_files[bi].status
-          v.cur_files[ai]:validate_stage_buffers(index_stat)
-
-          if new_head then
-            v.cur_files[ai]:update_heads(new_head)
-          end
-
-          ai = ai + 1
-          bi = bi + 1
-
-        elseif opr == EditToken.DELETE then
-          if self.panel.cur_file == v.cur_files[ai] then
-            local file_list = self.panel:ordered_file_list()
-            if file_list[1] == self.panel.cur_file then
-              self.panel:set_cur_file(nil)
-            else
-              self.panel:set_cur_file(self.panel:prev_file())
+        for j = 1, math.max(count_a, count_b) do
+          if j <= count_a then
+            if self.panel.cur_file == v.cur_files[ai] then
+              local file_list = self.panel:ordered_file_list()
+              if file_list[1] == self.panel.cur_file then
+                self.panel:set_cur_file(nil)
+              else
+                self.panel:set_cur_file(self.panel:prev_file())
+              end
             end
+
+            table.remove(v.cur_files, ai):destroy()
           end
 
-          v.cur_files[ai]:destroy()
-          table.remove(v.cur_files, ai)
-
-        elseif opr == EditToken.INSERT then
-          table.insert(v.cur_files, ai, v.new_files[bi])
-          ai = ai + 1
-          bi = bi + 1
-
-        elseif opr == EditToken.REPLACE then
-          if self.panel.cur_file == v.cur_files[ai] then
-            local file_list = self.panel:ordered_file_list()
-            if file_list[1] == self.panel.cur_file then
-              self.panel:set_cur_file(nil)
-            else
-              self.panel:set_cur_file(self.panel:prev_file())
-            end
+          if j <= count_b then
+            table.insert(v.cur_files, ai, v.new_files[bi])
+            ai, bi = ai + 1, bi + 1
           end
-
-          v.cur_files[ai]:destroy()
-          v.cur_files[ai] = v.new_files[bi]
-          ai = ai + 1
-          bi = bi + 1
         end
       end
+
+      while bi <= #v.new_files do keep() end
     end
 
     perf:lap("updated file list")
