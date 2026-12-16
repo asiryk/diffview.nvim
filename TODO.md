@@ -38,6 +38,25 @@ Verify every change with `scripts/verify/` (see CLAUDE.md).
 
 ## 2. Notes and possible next steps
 
+- **Consider removing Mercurial support, and then the multi-VCS layer.**
+  The hg adapter (`vcs/adapters/hg/`, ~1450 lines) is the only non-git
+  backend. It has no tests, `hg` is not installed on the dev machine, and
+  the harness cannot exercise it, so every refactor there is unverified.
+  Removing it touches `vcs/init.lua` (adapter list), `health.lua`, and
+  `config.lua` (`hg_cmd`, the `hg` entries in `log_options` and
+  `log_option_defaults`), plus the docs (8 mentions in `doc/` and
+  `README.md`). With git as the only backend, a second, larger cleanup
+  opens up:
+  - Fold `GitAdapter` into `VCSAdapter` (`vcs/adapter.lua`, ~400 lines of
+    abstract stubs and shared code), and `GitRev`/`GitCommit` into
+    `vcs/rev.lua`/`vcs/commit.lua`.
+  - Drop the per-VCS indirection: `config_key`, the `[vcs]` level in
+    `log_options`, `get_log_options(..., vcs)`, adapter detection in
+    `vcs.get_adapter()`.
+
+  Do the hg removal first as its own commit (deletion only, easy to verify
+  with the harness), then the folding as a separate refactor.
+
 - **Structured cancellation.** Closing file history still sets a
   `shutdown` flag that the update loop checks, and the stream kills its
   `git log` job. `Task:close()` could replace this only if the update task
