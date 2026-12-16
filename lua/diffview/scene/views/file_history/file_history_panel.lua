@@ -6,8 +6,6 @@ local JobStatus = lazy.access("diffview.vcs.utils", "JobStatus") ---@type JobSta
 local LogEntry = lazy.access("diffview.vcs.log_entry", "LogEntry") ---@type LogEntry|LazyModule
 local Panel = lazy.access("diffview.ui.panel", "Panel") ---@type Panel|LazyModule
 local PerfTimer = lazy.access("diffview.perf", "PerfTimer") ---@type PerfTimer|LazyModule
-local Signal = lazy.access("diffview.control", "Signal") ---@type Signal|LazyModule
-local WorkPool = lazy.access("diffview.control", "WorkPool") ---@type WorkPool|LazyModule
 local config = lazy.require("diffview.config") ---@module "diffview.config"
 local debounce = lazy.require("diffview.debounce") ---@module "diffview.debounce"
 local oop = lazy.require("diffview.oop") ---@module "diffview.oop"
@@ -37,8 +35,9 @@ local perf_update = PerfTimer("[FileHistoryPanel] update")
 ---@field log_options ConfigLogOptions
 ---@field cur_item FileHistoryPanel.CurItem
 ---@field single_file boolean
----@field work_pool WorkPool
----@field shutdown Signal
+---@field pending_updates integer
+---@field on_idle? fun()
+---@field shutdown boolean
 ---@field updating boolean
 ---@field render_data RenderData
 ---@field option_panel FHOptionPanel
@@ -86,8 +85,8 @@ function FileHistoryPanel:init(opt)
   self.entries = opt.entries
   self.cur_item = {}
   self.single_file = opt.entries[1] and opt.entries[1].single_file
-  self.work_pool = WorkPool()
-  self.shutdown = Signal()
+  self.pending_updates = 0
+  self.shutdown = false
   self.updating = false
   self.option_panel = FHOptionPanel(self, self.adapter.flags)
   self.log_options = {
@@ -119,10 +118,12 @@ end
 ---@override
 ---@param self FileHistoryPanel
 FileHistoryPanel.destroy = async.sync_void(function(self)
-  self.shutdown:send()
+  self.shutdown = true
 
-  await(self.work_pool)
-  await(async.scheduler())
+  if self.pending_updates > 0 then
+    vim.async.await(function(cb) self.on_idle = cb end)
+  end
+  async.scheduler()
 
   for _, entry in ipairs(self.entries) do
     entry:destroy()
@@ -193,7 +194,7 @@ end
 ---@param callback function
 FileHistoryPanel.update_entries = async.wrap(function(self, callback)
   perf_update:reset()
-  local checkout = self.work_pool:check_in()
+  self.pending_updates = self.pending_updates + 1
 
   for _, entry in ipairs(self.entries) do
     entry:destroy()
@@ -214,7 +215,7 @@ FileHistoryPanel.update_entries = async.wrap(function(self, callback)
   local render = debounce.throttle_render(
     15,
     function()
-      if self.shutdown:check() then return end
+      if self.shutdown then return end
       if not self:cur_file() then
         self:update_components()
         self.parent:next_item()
@@ -229,8 +230,8 @@ FileHistoryPanel.update_entries = async.wrap(function(self, callback)
   local ret = {}
 
   for _, item in stream:iter() do
-    if self.shutdown:check() then
-      stream:close(self.shutdown:new_consumer())
+    if self.shutdown then
+      stream:close(true)
       ret = { nil, JobStatus.KILLED }
       break
     end
@@ -265,16 +266,17 @@ FileHistoryPanel.update_entries = async.wrap(function(self, callback)
     end
   end
 
-  await(async.scheduler())
+  async.scheduler()
   self.updating = false
 
-  if not self.shutdown:check() then
+  if not self.shutdown then
     self:sync()
     self.option_panel:sync()
     vim.cmd("redraw")
   end
 
-  checkout:send()
+  self.pending_updates = self.pending_updates - 1
+  if self.pending_updates == 0 and self.on_idle then self.on_idle() end
   callback(unpack(ret, 1, 3))
 end)
 

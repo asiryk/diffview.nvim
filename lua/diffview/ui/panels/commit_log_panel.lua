@@ -81,7 +81,7 @@ CommitLogPanel.update = async.void(function(self, args)
   })
 
   local ok = await(job)
-  await(async.scheduler())
+  async.scheduler()
 
   if not ok then
     utils.err("Failed to open log!")

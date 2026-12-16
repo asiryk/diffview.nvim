@@ -1,7 +1,6 @@
 local FileDict = require("diffview.vcs.file_dict").FileDict
 local RevType = require("diffview.vcs.rev").RevType
 local Scanner = require("diffview.scanner")
-local Semaphore = require("diffview.control").Semaphore
 local async = require("diffview.async")
 local oop = require("diffview.oop")
 local utils = require("diffview.utils")
@@ -24,37 +23,19 @@ local JobStatus = oop.enum({
 
 ---@type diffview.Job[]
 local sync_jobs = {}
-local job_queue_sem = Semaphore(1)
 
+---Run `job` once the jobs queued before it are done.
 ---@param job diffview.Job
-M.resume_sync_queue = async.void(function(job)
-  local permit = await(job_queue_sem:acquire()) --[[@as Permit ]]
-  local idx = utils.vec_indexof(sync_jobs, job)
-  if idx > -1 then
-    table.remove(sync_jobs, idx)
-  end
-  permit:forget()
-
-  if sync_jobs[1] and not sync_jobs[1]:is_started() then
-    sync_jobs[1]:start()
-  end
-end)
-
----@param job diffview.Job
-M.queue_sync_job = async.void(function(job)
+function M.queue_sync_job(job)
   job:on_exit(function()
-    M.resume_sync_queue(job)
+    local idx = utils.vec_indexof(sync_jobs, job)
+    if idx > -1 then table.remove(sync_jobs, idx) end
+    if sync_jobs[1] and not sync_jobs[1]:is_started() then sync_jobs[1]:start() end
   end)
 
-  local permit = await(job_queue_sem:acquire()) --[[@as Permit ]]
   table.insert(sync_jobs, job)
-
-  if #sync_jobs == 1 then
-    job:start()
-  end
-
-  permit:forget()
-end)
+  if #sync_jobs == 1 then job:start() end
+end
 
 ---Get a list of files modified between two revs.
 ---@param adapter VCSAdapter

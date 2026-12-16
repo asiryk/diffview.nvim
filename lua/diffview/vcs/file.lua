@@ -198,7 +198,7 @@ end)
 ---@param callback function
 File.create_buffer = async.wrap(function(self, callback)
   ---@diagnostic disable: invisible
-  await(async.scheduler())
+  async.scheduler()
 
   if self == File.NULL_FILE then
     callback(File._get_null_buffer())
@@ -251,7 +251,7 @@ File.create_buffer = async.wrap(function(self, callback)
   local err, lines = await(self:produce_data())
   if err then error(table.concat(err, "\n")) end
 
-  await(async.scheduler())
+  async.scheduler()
 
   -- Revalidate buffer in case the file was destroyed before `produce_data()`
   -- returned.

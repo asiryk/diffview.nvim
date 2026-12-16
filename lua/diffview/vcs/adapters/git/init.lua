@@ -18,7 +18,7 @@ local utils = require("diffview.utils")
 local vcs_utils = require("diffview.vcs.utils")
 
 local api = vim.api
-local await, pawait = async.await, async.pawait
+local await = async.await
 local fmt = string.format
 local logger = DiffviewGlobal.logger
 local uv = vim.uv
@@ -549,9 +549,9 @@ function GitAdapter:stream_fh_data(state)
   end
 
   stream = AsyncListStream({
-    ---@param shutdown? SignalConsumer Shutdown signal
-    on_close = function(shutdown)
-      if shutdown and shutdown:check() then
+    ---@param kill? boolean Shutdown signal
+    on_close = function(kill)
+      if kill then
         if job:is_running() then
           logger:warn("Received shutdown signal. Killing file history jobs...")
           job:kill(64)
@@ -913,9 +913,9 @@ GitAdapter.file_history_worker = async.void(function(self, out_stream, opt)
     in_stream = self:stream_fh_data(state)
   end
 
-  ---@param shutdown? SignalConsumer
-  out_stream:on_close(function(shutdown)
-    if shutdown then in_stream:close(shutdown) end
+  ---@param kill? boolean
+  out_stream:on_close(function(kill)
+    if kill then in_stream:close(true) end
   end)
 
   local last_wait = uv.hrtime()
@@ -930,7 +930,7 @@ GitAdapter.file_history_worker = async.void(function(self, out_stream, opt)
     local now = uv.hrtime()
     if (now - last_wait > interval) then
       last_wait = now
-      await(async.schedule_now())
+      vim.async.await(1, vim.schedule)
     end
 
     if status == JobStatus.KILLED then
@@ -1075,7 +1075,7 @@ GitAdapter.fh_retry_commit = async.wrap(function(self, rev_arg, state, opt, call
       if data.valid then break end
     end
 
-    await(async.timeout(10))
+    vim.async.sleep(10)
   end
 
   if not data or not (job:is_success()) then
@@ -1588,7 +1588,7 @@ GitAdapter.file_restore = async.wrap(function(self, path, kind, commit, callback
   if not exists_git then
     local bn = utils.find_file_buffer(abs_path)
     if bn then
-      await(async.scheduler())
+      async.scheduler()
       local ok, err = utils.remove_buffer(false, bn)
       if not ok then
         utils.err({
@@ -1625,7 +1625,7 @@ GitAdapter.file_restore = async.wrap(function(self, path, kind, commit, callback
       self.ctx.toplevel
     )
 
-    await(async.scheduler())
+    async.scheduler()
     local bn = utils.find_file_buffer(abs_path)
     if bn then vim.cmd(fmt("checktime %d", bn)) end
   end
@@ -1772,7 +1772,7 @@ GitAdapter.tracked_files = async.wrap(function(self, left, right, args, kind, op
     end
     if ok or attempt == 3 then break end
     logger:fmt_error("(%d/2) Retrying failed jobs...", attempt)
-    await(async.timeout(1))
+    vim.async.sleep(1)
   end
 
   if not ok then

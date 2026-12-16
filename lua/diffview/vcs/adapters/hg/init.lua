@@ -17,7 +17,7 @@ local oop = require('diffview.oop')
 local utils = require('diffview.utils')
 local vcs_utils = require("diffview.vcs.utils")
 
-local await, pawait = async.await, async.pawait
+local await = async.await
 local fmt = string.format
 local logger = DiffviewGlobal.logger
 local uv = vim.uv
@@ -481,9 +481,9 @@ function HgAdapter:stream_fh_data(state)
   end
 
   stream = AsyncListStream({
-    ---@param shutdown? SignalConsumer Shutdown signal
-    on_close = function(shutdown)
-      if shutdown and shutdown:check() then
+    ---@param kill? boolean Shutdown signal
+    on_close = function(kill)
+      if kill then
         if namestat_job:is_running() or numstat_job:is_running() then
           logger:warn("Received shutdown signal. Killing file history jobs...")
           namestat_job:kill(64)
@@ -611,9 +611,9 @@ HgAdapter.file_history_worker = async.void(function(self, out_stream, opt)
     in_stream = self:stream_fh_data(state)
   end
 
-  ---@param shutdown? SignalConsumer
-  out_stream:on_close(function(shutdown)
-    if shutdown then in_stream:close(shutdown) end
+  ---@param kill? boolean
+  out_stream:on_close(function(kill)
+    if kill then in_stream:close(true) end
   end)
 
   local last_wait = uv.hrtime()
@@ -628,7 +628,7 @@ HgAdapter.file_history_worker = async.void(function(self, out_stream, opt)
     local now = uv.hrtime()
     if (now - last_wait > interval) then
       last_wait = now
-      await(async.schedule_now())
+      vim.async.await(1, vim.schedule)
     end
 
     if status == JobStatus.KILLED then
@@ -950,7 +950,7 @@ HgAdapter.file_restore = async.wrap(function(self, path, kind, commit, callback)
   if not exists_hg then
     local bn = utils.find_file_buffer(abs_path)
     if bn then
-      await(async.scheduler())
+      async.scheduler()
       local ok, err = utils.remove_buffer(false, bn)
       if not ok then
         utils.err({

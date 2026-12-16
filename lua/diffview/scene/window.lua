@@ -132,7 +132,7 @@ Window.open_file = async.void(function(self)
 
   if not self.file:is_valid() then
     local ok = await(self:load_file())
-    await(async.scheduler())
+    async.scheduler()
 
     -- Ensure validity after await
     if not (self:is_valid() and self.file.active) then return end

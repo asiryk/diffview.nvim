@@ -110,7 +110,7 @@ describe("diffview.stream", function()
 
       return async.wrap(function(callback)
         if i == #src_arr then return callback(nil) end
-        await(async.timeout(1))
+        vim.async.sleep(1)
         local _, ret = iter(src_arr, i)
         i = i + 1
         return callback(ret)
@@ -141,7 +141,7 @@ describe("diffview.stream", function()
   describe("AsyncListStream", function()
     local mock_worker = async.void(function(stream, src_array)
       for _, v in ipairs(src_array or arr1) do
-        await(async.timeout(10))
+        vim.async.sleep(10)
         stream:push(v)
       end
       stream:close()

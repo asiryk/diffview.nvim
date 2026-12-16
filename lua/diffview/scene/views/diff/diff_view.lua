@@ -164,8 +164,8 @@ end
 
 ---@override
 function DiffView:close()
-  if not self.closing:check() then
-    self.closing:send()
+  if not self.closing then
+    self.closing = true
 
     if self.watcher then
       self.watcher:stop()
@@ -319,7 +319,7 @@ DiffView.update_files = debounce.debounce_trailing(
   ---@param self DiffView
   ---@param callback fun(err?: string[])
   async.wrap(function(self, callback)
-    await(async.scheduler())
+    async.scheduler()
 
     -- Never update unless the view is in focus
     if self.tabpage ~= api.nvim_get_current_tabpage() then
@@ -347,7 +347,7 @@ DiffView.update_files = debounce.debounce_trailing(
 
     ---@type string[]?, FileDict
     local err, new_files = await(self:get_updated_files())
-    await(async.scheduler())
+    async.scheduler()
 
     if err then
       utils.err("Failed to update files in a diff view!", true)

@@ -21,7 +21,7 @@ function M.async_test(test_func)
 
   return function(...)
     local ok, err = pawait(afunc(...))
-    await(async.scheduler())
+    async.scheduler()
 
     if not ok then
       error(err)

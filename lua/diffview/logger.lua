@@ -1,14 +1,11 @@
-local async = require("diffview.async")
 local lazy = require("diffview.lazy")
 local oop = require("diffview.oop")
 
 local Mock = lazy.access("diffview.mock", "Mock") ---@type Mock|LazyModule
-local Semaphore = lazy.access("diffview.control", "Semaphore") ---@type Semaphore|LazyModule
 local loop = lazy.require("diffview.debounce") ---@module "diffview.debounce"
 local utils = lazy.require("diffview.utils") ---@module "diffview.utils"
 
 local api = vim.api
-local await, pawait = async.await, async.pawait
 local fmt = string.format
 local uv = vim.uv
 
@@ -69,7 +66,6 @@ end
 ---@operator call : Logger
 ---@field private level integer # Max level. Messages of higher level will be ignored. NOTE: Higher level -> lower severity.
 ---@field private msg_buffer (string|function)[]
----@field private msg_sem Semaphore
 ---@field private batch_interval integer # Minimum time (ms) between each time batched messages are written to the output file.
 ---@field private batch_handle? Closeable
 ---@field private ctx? Logger.Context
@@ -114,7 +110,6 @@ function Logger:init(opt)
   vim.fn.mkdir(vim.fs.dirname(self.outfile), "p")
   self.level = DiffviewGlobal.debug_level > 0 and Logger.LogLevels.debug or Logger.LogLevels.info
   self.msg_buffer = {}
-  self.msg_sem = Semaphore(1)
   self.batch_interval = opt.batch_interval or 3000
 
   -- Flush msg buffer before exiting
@@ -122,7 +117,7 @@ function Logger:init(opt)
     callback = function()
       if self.batch_handle then
         self.batch_handle.close()
-        await(self:flush())
+        self:flush()
       end
     end,
   })
@@ -245,29 +240,21 @@ end
 ---@diagnostic disable: invisible
 
 ---@private
----@param self Logger
 ---@param msg string
-Logger.queue_msg = async.void(function(self, msg)
-  local permit = await(self.msg_sem:acquire()) --[[@as Permit ]]
+function Logger:queue_msg(msg)
   table.insert(self.msg_buffer, msg)
-  permit:forget()
 
   if self.batch_handle then return end
 
-  self.batch_handle = loop.set_timeout(
-    async.void(function()
-      await(self:flush())
-      self.batch_handle = nil
-    end),
-    self.batch_interval
-  )
-end)
+  self.batch_handle = loop.set_timeout(function()
+    self:flush()
+    self.batch_handle = nil
+  end, self.batch_interval)
+end
 
 ---@private
----@param self Logger
-Logger.flush = async.void(function(self)
+function Logger:flush()
   if next(self.msg_buffer) then
-    local permit = await(self.msg_sem:acquire()) --[[@as Permit ]]
 
     -- Eval lazy messages
     for i = 1, #self.msg_buffer do
@@ -282,9 +269,8 @@ Logger.flush = async.void(function(self)
     uv.fs_close(fd)
 
     self.msg_buffer = {}
-    permit:forget()
   end
-end)
+end
 
 ---@param min_level integer
 ---@return Logger

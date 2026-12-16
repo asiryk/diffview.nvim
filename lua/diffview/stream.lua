@@ -2,7 +2,6 @@ local async = require("diffview.async")
 local lazy = require("diffview.lazy")
 local oop = require("diffview.oop")
 
-local control = lazy.require("diffview.control") ---@module "diffview.control"
 local utils = lazy.require("diffview.utils") ---@module "diffview.utils"
 
 local await = async.await
@@ -207,7 +206,6 @@ local StreamState = oop.enum({
 ---@field private data unknown[]
 ---@field private state { [AsyncListStream.EventKind]: { listeners: function[], args?: unknown[] } }
 ---@field private flow_state StreamState
----@field private sem Semaphore
 ---@field private close_listeners? (fun(...))[]
 ---@field private post_close_listeners (fun())[]
 ---@field private on_close_args? unknown[]
@@ -225,7 +223,6 @@ function AsyncListStream:init(opt)
     on_post_close = { listeners = { opt.on_post_close } },
   }
   self.flow_state = StreamState.OPEN
-  self.sem = control.Semaphore(1)
 
   local src = async.wrap(function(callback)
     if self.data[self.head] == nil then
@@ -244,7 +241,6 @@ end
 function AsyncListStream:push(...)
   if self:is_closed() then return end
   local args = { ... }
-  local permit = await(self.sem:acquire()) --[[@as Permit ]]
 
   for i = 1, select("#", ...) do
     if args[i] ~= nil then
@@ -252,11 +248,9 @@ function AsyncListStream:push(...)
         if self.flow_state ~= StreamState.CLOSING then
           self.flow_state = StreamState.CLOSING
 
-          -- Release permit while calling 'on_close' callbacks so that they're
-          -- able to invoke some final pushes before fully closing the stream.
-          permit:forget()
+          -- 'on_close' callbacks may push some final items before the stream
+          -- fully closes.
           self:invoke_listeners("on_close")
-          permit = await(self.sem:acquire()) --[[@as Permit ]]
 
           self.data[#self.data+1] = args[i]
           self.flow_state = StreamState.CLOSED
@@ -270,8 +264,6 @@ function AsyncListStream:push(...)
       end
     end
   end
-
-  permit:forget()
 
   if self.resume then
     local resume = self.resume

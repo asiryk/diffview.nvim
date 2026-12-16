@@ -8,7 +8,6 @@ local Diff3Ver = lazy.access("diffview.scene.layouts.diff_3_ver", "Diff3Ver") --
 local Diff4Mixed = lazy.access("diffview.scene.layouts.diff_4_mixed", "Diff4Mixed") ---@type Diff4Mixed|LazyModule
 local EventEmitter = lazy.access("diffview.events", "EventEmitter") ---@type EventEmitter|LazyModule
 local File = lazy.access("diffview.vcs.file", "File") ---@type vcs.File|LazyModule
-local Signal = lazy.access("diffview.control", "Signal") ---@type Signal|LazyModule
 local config = lazy.require("diffview.config") ---@module "diffview.config"
 local oop = lazy.require("diffview.oop") ---@module "diffview.oop"
 local utils = lazy.require("diffview.utils") ---@module "diffview.utils"
@@ -27,7 +26,7 @@ local LayoutMode = oop.enum({
 ---@field emitter EventEmitter
 ---@field default_layout Layout (class)
 ---@field ready boolean
----@field closing Signal
+---@field closing boolean
 local View = oop.create_class("View")
 
 ---@diagnostic disable unused-local
@@ -46,7 +45,7 @@ function View:init(opt)
   self.emitter = opt.emitter or EventEmitter()
   self.default_layout = opt.default_layout or View.get_default_layout()
   self.ready = vim.nonnil(opt.ready, false)
-  self.closing = vim.nonnil(opt.closing, Signal())
+  self.closing = false
 
   local function wrap_event(event)
     DiffviewGlobal.emitter:on(event, function(_, view, ...)
@@ -71,7 +70,7 @@ function View:open()
 end
 
 function View:close()
-  self.closing:send()
+  self.closing = true
 
   if self.tabpage and api.nvim_tabpage_is_valid(self.tabpage) then
     DiffviewGlobal.emitter:emit("view_leave", self)

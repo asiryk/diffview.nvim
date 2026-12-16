@@ -53,8 +53,8 @@ Key modules:
 | `scene/layout.lua` + `scene/layouts/diff_{1,2,3,4}*.lua` | window arrangements (`Diff2Hor` is the common one) |
 | `scene/window.lua`, `scene/file_entry.lua`, `vcs/file.lua` | a diff side: window <- entry <- file/buffer |
 | `ui/panel.lua`, `renderer.lua` | panel buffers and the component render tree |
-| `job.lua`, `multi_job.lua` | libuv process wrappers |
-| `async.lua`, `control.lua` | the custom coroutine runtime and its sync primitives |
+| `job.lua` | `vim.system()` wrapper: line streaming, retries, fail conditions, logging |
+| `async.lua` | diffview's async API, a thin layer over `vim.async` |
 
 ## Conventions
 
@@ -68,19 +68,23 @@ is why most files have a block of `local X = lazy.access(...)` at the top
 rather than plain `require`. Keep the pattern — eager requires at module scope
 create load cycles.
 
-**Custom async** (`async.lua`), not `vim.loop` callbacks and not coroutine
-libraries from elsewhere:
-- `async.void(fn)` — fire-and-forget task.
-- `async.wrap(fn, nparams)` — last parameter is the callback.
-- `await(waitable)` — `Job`, `MultiJob` and futures are all `Waitable`.
-- `async.scheduler()` — yield until the API is safe (checks `textlock` via
-  FFI in `ffi.lua`).
+**Async** (`async.lua`) is a thin layer over `vim.async`. Use it, not
+`vim.async.run()` directly:
+- `async.void(fn)` / `async.wrap(fn, nparams)` — calling the result starts a
+  task *right away* and returns it; the caller may await it or not. In plain
+  `vim.async`, a task created inside a task is attached to it and only starts
+  at the parent's next checkpoint; the layer avoids that on purpose.
+- `await(x)` — `x` is a task or an object with `:await()` (`Job`, streams).
+  Outside a task it blocks with `vim.wait`.
+- `async.scheduler()` — yield only if the API is locked (fast event or
+  `textlock`, read via FFI in `ffi.lua`); otherwise it returns at once. Plain
+  `vim.schedule` would add an event-loop hop to every call.
+- Inside tasks, `vim.async.sleep(ms)` and `vim.async.await(1, vim.schedule)`
+  are used directly.
 
-**Errors inside this runtime propagate destructively.** An error thrown in a
-`User Diffview*` autocmd callback unwinds the whole coroutine chain and tears
-the view down — you get a wall of `async.lua:187` tracebacks whose top frame
-is the real cause. When a change produces that, look at the *innermost* frame,
-not the diffview ones.
+**Errors.** A failing task fails whoever awaits it. If nobody awaits it, the
+error is reported with `vim.schedule` and a single traceback; the view stays
+up.
 
 ## Performance invariants
 

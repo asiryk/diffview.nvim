@@ -359,7 +359,7 @@ VCSAdapter.show = async.wrap(function(self, path, rev, callback)
   -- Problem: Running multiple 'show' jobs simultaneously may cause them to fail
   -- silently.
   -- Solution: queue them and run them one after another.
-  await(vcs_utils.queue_sync_job(job))
+  vcs_utils.queue_sync_job(job)
 end)
 
 ---Convert revs to string representation.

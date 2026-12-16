@@ -166,7 +166,7 @@ function Job:sync(timeout)
   if not self._started then self:start() end
 
   -- vim.wait() is not allowed in a fast event.
-  await(async.scheduler())
+  async.scheduler()
 
   local ok, status = vim.wait(timeout or (30 * 1000), function() return self._done end, 1)
 

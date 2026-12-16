@@ -176,7 +176,7 @@ Layout.open_files = async.void(function(self)
     end
   end
 
-  await(async.scheduler())
+  async.scheduler()
 
   for _, win in ipairs(self.windows) do
     await(win:open_file())
