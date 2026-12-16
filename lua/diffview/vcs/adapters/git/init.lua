@@ -1642,9 +1642,7 @@ function GitAdapter:stage_index_file(file)
   local temp = vim.fn.tempname()
 
   local ok, ret = pcall(function()
-    api.nvim_exec_autocmds("BufWritePre", {
-      pattern = api.nvim_buf_get_name(file.bufnr),
-    })
+    api.nvim_exec_autocmds("BufWritePre", { buf = file.bufnr })
 
     vim.cmd("silent noautocmd keepalt '[,']write " .. temp)
 
@@ -1679,9 +1677,7 @@ function GitAdapter:stage_index_file(file)
 
     file.blob_hash = blob_hash
     vim.bo[file.bufnr].modified = false
-    api.nvim_exec_autocmds("BufWritePost", {
-      pattern = api.nvim_buf_get_name(file.bufnr),
-    })
+    api.nvim_exec_autocmds("BufWritePost", { buf = file.bufnr })
   end)
 
   vim.fn.delete(temp)

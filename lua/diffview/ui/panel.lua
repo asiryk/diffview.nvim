@@ -109,7 +109,7 @@ Panel.default_config_float = {
 
 Panel.au = {
   ---@type integer
-  group = api.nvim_create_augroup("diffview_panels", {}),
+  group = api.nvim_create_augroup("diffview_panels"),
   ---@type EventEmitter
   emitter = EventEmitter(),
   ---@type table<string, integer> Map of autocmd event names to its created autocmd ID.
@@ -373,13 +373,11 @@ function Panel:init_buffer()
   self.bufid = bn
   self.render_data = renderer.RenderData(bufname)
 
-  api.nvim_buf_call(self.bufid, function()
-    vim.api.nvim_exec_autocmds({ "BufNew", "BufFilePre" }, {
-      group = Panel.au.group,
-      buf = self.bufid,
-      modeline = false,
-    })
-  end)
+  api.nvim_exec_autocmds({ "BufNew", "BufFilePre" }, {
+    group = Panel.au.group,
+    buf = self.bufid,
+    modeline = false,
+  })
 
   self:update_components()
   self:render()

@@ -11,92 +11,6 @@ diffing observable state against the previous commit.
 
 ---
 
-## 1. Planned: simplifications that 0.13 makes possible
-
-These are agreed and low risk. Do them first.
-
-### 1.1 `utils.set_local` → `nvim_set_option_value{ operation = … }`
-
-`lua/diffview/utils.lua` (`list_like_options` + `M.set_local`). The function
-works around `vim.opt_local[...]:append/prepend/remove` misbehaving on
-`winhighlight`, `listchars` and `fillchars` by joining and editing comma
-strings by hand, all inside `nvim_win_call`. 0.13's `operation` field
-("set" | "append" | "prepend" | "remove") on `nvim_set_option_value` handles
-these options natively and takes `win = id, scope = "local"`, so
-`nvim_win_call` is not needed either.
-
-Already checked on 0.13.0: `operation = "append"` and `"remove"` on `winhl`,
-`"prepend"` on `fillchars`, and a table value
-(`{ "DiffAdd:X", "DiffChange:Y" }`) with `"append"` all give the expected
-string.
-
-- Callers: `scene/window.lua` (4 calls), `ui/panel.lua:302-303`. Only
-  `scene/views/diff/file_panel.lua:37` uses a non-"set" method
-  (`prepend`).
-- Keep the `method` spelling in the public `WindowOptions` / `ListSpec`
-  shape. It comes from user config (`win_config.win_opts`), so map
-  `method` → `operation` internally.
-- Verify: dump `vim.wo[win]` for every option the panels and diff windows
-  touch (`winhl`, `fillchars`, `scrollbind`, `cursorbind`, `foldmethod`, …),
-  after open, after a file switch, and after close/restore
-  (`Window.winopt_store`). Compare against the previous commit.
-
-### 1.2 Drop the `nvim_buf_call` wrapper in `Panel:init_buffer`
-
-`lua/diffview/ui/panel.lua`, around line 377. It wraps
-`nvim_exec_autocmds({ "BufNew", "BufFilePre" }, { buf = … })` in
-`nvim_buf_call` so the autocmds run in the panel buffer. Since 0.13,
-`nvim_exec_autocmds({ buf = … })` already runs in the target buffer.
-
-- Verify: register a probe autocmd in the `diffview_panels` augroup. Do it
-  *after* `require("diffview.ui.panel")`, because that module creates the
-  group with `clear = true` and wipes anything registered earlier. Record
-  `args.buf` and `bufname("%")`. Before this change the panel events report
-  `buf=DiffviewFilePanel cur=DiffviewFilePanel`.
-
-### 1.3 Fire `BufWritePre`/`BufWritePost` by buffer, not by name
-
-`lua/diffview/vcs/adapters/git/init.lua`, `GitAdapter:stage_index_file`
-(around lines 1645 and 1682). It uses
-`nvim_exec_autocmds("BufWritePre", { pattern = bufname })`. Use
-`{ buf = file.bufnr }` instead, so handlers get the right `args.buf` and,
-since 0.13, run in that buffer. This matters for format-on-save style
-handlers. It works today only because the call happens from `BufWriteCmd`
-while the index buffer is current.
-
-- Verify: `:DiffviewOpen` in a repo with a staged file, edit the index
-  (`:0:`) buffer, `:w`. Then `git show :<file>` must contain the edit and
-  `modified` must be false. Also check that a probe `BufWritePre` autocmd
-  sees `args.buf == file.bufnr`.
-
-### 1.4 Remove trailing `{}` opts arguments
-
-0.13 makes `opts` and every parameter after it optional in the Lua API
-bridge. About 8 call sites, e.g. `nvim_create_augroup(name, {})`,
-`nvim_echo(chunks, false, {})`, `nvim_buf_delete(bn, {})`,
-`nvim_get_option_info2(name, {})`, `nvim_set_hl(0, g, {})`. Keep `{}` where
-the empty table *means* something: `nvim_set_hl(0, g, {})` clears a group,
-so leave that one as it is. Cosmetic only.
-
-### 1.5 Link the dim groups to the new `Dimmed` highlight
-
-`lua/diffview/hl.lua`, around lines 361 and 411. `DiffviewDim1` copies
-`Comment`'s fg, and `DiffviewDiffDeleteDim` links to `Comment`. 0.13 adds
-`Dimmed`, which links to `Comment` by default. With this change nothing
-looks different out of the box, but colorschemes that style `Dimmed` would
-apply. One small difference: `Dim1` currently copies the fg only, so a link
-also brings in `Comment`'s italic/bold. Decide whether that is acceptable or
-keep the fg-copy against `Dimmed` instead.
-
-- Verify: dump `nvim_get_hl(0, {})` filtered to `Diffview*`, serialized
-  properly (see CLAUDE.md), with `--clean` and with your colorscheme.
-
-### 1.6 Delete dead helpers
-
-`utils.clear_prompt` and `utils.input_char` have zero callers.
-
----
-
 ## 2. Deferred: possible, but not worth doing yet
 
 ### 2.1 Replace `async.lua` + `control.lua` with `vim.async`
@@ -221,7 +135,7 @@ notices until a specific repo hits them. Each swap needs a caller audit.
 **Effort.** Small per helper, but the audit and render-diff verification
 cost more than the lines saved.
 
-**Recommendation.** Skip, apart from the dead helpers in 1.6. Revisit a
+**Recommendation.** Skip. Revisit a
 helper only when touching its callers for another reason.
 
 ---

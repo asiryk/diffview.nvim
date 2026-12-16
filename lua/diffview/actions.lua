@@ -213,7 +213,7 @@ function M.jumpto_conflict(num, use_delta)
           if curwin ~= main.id then view.cur_layout:sync_scroll() end
         end)
 
-        api.nvim_echo({{ ("Conflict [%d/%d]"):format(next_idx, #conflicts) }}, false, {})
+        api.nvim_echo({{ ("Conflict [%d/%d]"):format(next_idx, #conflicts) }}, false)
 
         return {
           total = #conflicts,

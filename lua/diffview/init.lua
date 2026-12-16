@@ -38,7 +38,7 @@ function M.init()
   hl.setup()
 
   -- Set up autocommands
-  M.augroup = api.nvim_create_augroup("diffview_nvim", {})
+  M.augroup = api.nvim_create_augroup("diffview_nvim")
   au("TabEnter", {
     group = M.augroup,
     pattern = "*",

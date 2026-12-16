@@ -333,16 +333,6 @@ function M.job(cmd, cwd_or_opt)
   return job.stdout, code, job.stderr
 end
 
----Map of options that accept comma separated, list-like values, but don't work
----correctly with Option:set(), Option:append(), Option:prepend(), and
----Option:remove() (seemingly for legacy reasons).
----WARN: This map is incomplete!
-local list_like_options = {
-  winhighlight = true,
-  listchars = true,
-  fillchars = true,
-}
-
 ---@class utils.set_local.Opt
 ---@field method '"set"'|'"remove"'|'"append"'|'"prepend"' Assignment method. (default: "set")
 
@@ -351,6 +341,8 @@ local list_like_options = {
 
 ---@alias WindowOptions table<string, boolean|integer|string|utils.set_local.ListSpec>
 
+---Set options local to the given windows, like `:setlocal`. Buffer-local
+---options apply to the window's buffer, global options are set globally.
 ---@param winids number[]|number Either a list of winids, or a single winid (0 for current window).
 ---@param option_map WindowOptions
 ---@param opt? utils.set_local.Opt
@@ -359,61 +351,34 @@ function M.set_local(winids, option_map, opt)
     winids = { winids }
   end
 
-  opt = vim.tbl_extend("keep", opt or {}, { method = "set" }) --[[@as table ]]
+  local default_method = (opt and opt.method) or "set"
 
   for _, id in ipairs(winids) do
-    api.nvim_win_call(id, function()
-      for option, value in pairs(option_map) do
-        local o = opt
-        local fullname = api.nvim_get_option_info2(option, {}).name
-        local is_list_like = list_like_options[fullname]
-        local cur_value = vim.o[fullname]
+    for option, value in pairs(option_map) do
+      local method = default_method
 
-        if type(value) == "table" then
-          if value.opt then
-            o = vim.tbl_extend("force", opt, value.opt) --[[@as table ]]
-          end
-
-          if is_list_like then
-            value = table.concat(value, ",")
-          end
-        end
-
-        if o.method == "set" then
-          vim.opt_local[option] = value
-
-        else
-          if o.method == "remove" then
-            if is_list_like then
-              vim.opt_local[fullname] = cur_value:gsub(",?" .. vim.pesc(tostring(value)), "")
-            else
-              vim.opt_local[fullname]:remove(value)
-            end
-
-          elseif o.method == "append" then
-            if is_list_like then
-              vim.opt_local[fullname] = ("%s%s"):format(
-                cur_value ~= "" and cur_value .. "," or "",
-                value
-              )
-            else
-              vim.opt_local[fullname]:append(value)
-            end
-
-          elseif o.method == "prepend" then
-            if is_list_like then
-              vim.opt_local[fullname] = ("%s%s%s"):format(
-                value,
-                cur_value ~= "" and "," or "",
-                cur_value
-              )
-            else
-              vim.opt_local[fullname]:prepend(value)
-            end
-          end
-        end
+      if type(value) == "table" and value.opt then
+        method = value.opt.method or method
+        value = M.vec_slice(value)
       end
-    end)
+
+      if method == "prepend" and type(value) == "table" then
+        -- The API prepends list items one by one, which reverses their order.
+        value = vim.iter(value):rev():totable()
+      end
+
+      local scope = api.nvim_get_option_info2(option).scope
+      local set_opt = { operation = method }
+
+      if scope == "win" then
+        set_opt.win = id
+        set_opt.scope = "local"
+      elseif scope == "buf" then
+        set_opt.buf = api.nvim_win_get_buf(id)
+      end
+
+      api.nvim_set_option_value(option, value, set_opt)
+    end
   end
 end
 
@@ -976,7 +941,7 @@ function M.wipe_named_buffer(name, opt)
 
     api.nvim_buf_set_name(bn, "")
     vim.schedule(function()
-      pcall(api.nvim_buf_delete, bn, {})
+      pcall(api.nvim_buf_delete, bn)
     end)
   end
 end
@@ -1137,48 +1102,8 @@ function M.sanitize_float_config(config, strict)
 end
 
 function M.clear_prompt()
-  vim.api.nvim_echo({ { "" } }, false, {})
+  vim.api.nvim_echo({ { "" } }, false)
   vim.cmd("redraw")
-end
-
----@class InputCharSpec
----@field clear_prompt boolean (default: true)
----@field allow_non_ascii boolean (default: true)
----@field prompt_hl string (default: nil)
-
----@param prompt string
----@param opt InputCharSpec
----@return string? Char
----@return string Raw
-function M.input_char(prompt, opt)
-  opt = vim.tbl_extend("keep", opt or {}, {
-    clear_prompt = true,
-    allow_non_ascii = false,
-    prompt_hl = nil,
-  }) --[[@as InputCharSpec ]]
-
-  if prompt then
-    vim.api.nvim_echo({ { prompt, opt.prompt_hl } }, false, {})
-  end
-
-  local c
-  if not opt.allow_non_ascii then
-    while type(c) ~= "number" do
-      c = vim.fn.getchar()
-    end
-  else
-    c = vim.fn.getchar()
-  end
-
-  if opt.clear_prompt then
-    M.clear_prompt()
-  end
-
-  local s = type(c) == "number" and vim.fn.nr2char(c) or nil
-  ---@type string
-  local raw = type(c) == "number" and s or c
-
-  return s, raw
 end
 
 ---@class InputSpec
@@ -1207,14 +1132,6 @@ end
 
 function M.raw_key(vim_key)
   return api.nvim_eval(string.format([["\%s"]], vim_key))
-end
-
-function M.pause(msg)
-  vim.cmd("redraw")
-  M.input_char(
-    "-- PRESS ANY KEY TO CONTINUE -- " .. (msg or ""),
-    { allow_non_ascii = true, prompt_hl = "Directory" }
-  )
 end
 
 ---Open a temporary 1x1 floating window.

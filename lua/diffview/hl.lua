@@ -358,7 +358,7 @@ function M.get_hl_groups()
     FilePanelTitle = { fg = M.get_fg("Label") or colors.blue, style = "bold" },
     FilePanelCounter = { fg = M.get_fg("Identifier") or colors.purple, style = "bold" },
     FilePanelFileName = { fg = M.get_fg("Normal") or colors.white },
-    Dim1 = { fg = M.get_fg("Comment") or colors.white },
+    Dim1 = { fg = M.get_fg({ "Dimmed", "Comment" }) or colors.white },
     Primary = { fg = M.get_fg("Function") or "Purple" },
     Secondary = { fg = M.get_fg("String") or "Orange" },
   }
@@ -408,7 +408,7 @@ function M.update_diff_hl()
   local style = M.get_style("DiffDelete", true) or "NONE"
 
   M.hi("DiffviewDiffAddAsDelete", { fg = fg, bg = bg, style = style })
-  M.hi_link("DiffviewDiffDeleteDim", "Comment", { default = true })
+  M.hi_link("DiffviewDiffDeleteDim", "Dimmed", { default = true })
 
   if config.get_config().enhanced_diff_hl then
     M.hi_link("DiffviewDiffDelete", "DiffviewDiffDeleteDim")
