@@ -43,6 +43,7 @@ M.defaults = {
   use_icons = true,
   show_help_hints = true,
   watch_index = true,
+  watch_worktree = true,
   icons = {
     folder_closed = "",
     folder_open = "",

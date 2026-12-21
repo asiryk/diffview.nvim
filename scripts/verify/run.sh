@@ -22,7 +22,7 @@ run() { # scenario repo
 
 for s in open range refresh history history_file history_follow history_range stage_write \
   actions close_early open_paths selected history_L restore help complete options config \
-  conflict autocmd_error health deleted_outside; do
+  conflict autocmd_error health deleted_outside worktree_watch; do
   "$HERE/fixture.sh" "$WORK/repo"
   run "$s" "$WORK/repo"
 done

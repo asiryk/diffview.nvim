@@ -28,6 +28,9 @@ Diffviews are automatically updated:
 
         • Every time you enter a Diffview
         • Whenever `.git/index` changes.
+        • Whenever a file in the working tree changes, when the diff includes
+          the working tree (see `watch_worktree`; on Linux only files at the
+          top level are watched).
         • On |BufWritePost|
         • On |FileChangedShellPost| (a file changed or was deleted outside
           nvim and |:checktime| noticed it)

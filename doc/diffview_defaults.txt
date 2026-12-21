@@ -9,6 +9,7 @@ DEFAULT CONFIG                                  *diffview.defaults*
     use_icons = true,         -- Requires nvim-web-devicons
     show_help_hints = true,   -- Show hints for how to open the help panel
     watch_index = true,       -- Update views and index buffers when the git index changes.
+    watch_worktree = true,    -- Update views when the working tree changes outside nvim (Linux: top level only).
     icons = {                 -- Only applies when use_icons is true.
       folder_closed = "",
       folder_open = "",

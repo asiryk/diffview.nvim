@@ -6,7 +6,12 @@ local OUT, TIME, SCEN = vim.env.DV_OUT, vim.env.DV_TIME, vim.env.DV_SCEN
 
 vim.opt.rtp:prepend(vim.env.DV_PLUGIN)
 vim.cmd("runtime plugin/diffview.lua")
-require("diffview").setup({ use_icons = false, watch_index = false })
+-- The worktree watcher reacts to the scenarios' own writes with timing-dependent
+-- refreshes; only its own scenario turns it on (DV_WATCH=1 forces it everywhere).
+require("diffview").setup({
+  use_icons = false, watch_index = false,
+  watch_worktree = SCEN == "worktree_watch" or vim.env.DV_WATCH == "1",
+})
 vim.o.swapfile = false
 vim.o.shortmess = vim.o.shortmess .. "F"
 vim.o.columns, vim.o.lines = 200, 60
@@ -267,6 +272,22 @@ function scen.deleted_outside()
         settle(diff_ready, function() dump_diffview(); finish() end, nil, 3000)
       end)
     end)
+  end)
+end
+
+-- Outside changes to files never opened in a buffer, with no :checktime: only
+-- the worktree watcher can see them.
+function scen.worktree_watch()
+  open_diff("", function()
+    local repo = vim.env.DV_REPO
+    put("watching", view().worktree_watcher ~= nil)
+    timings.files_updated = nil
+    vim.fn.delete(repo .. "/new.txt")                     -- untracked, never opened
+    vim.fn.writefile({ "edited outside" }, repo .. "/dir/sub/e.md") -- clean tracked file
+    vim.fn.writefile({ "created outside" }, repo .. "/created.txt")
+    settle(function()
+      return timings.files_updated ~= nil
+    end, function() dump_diffview(); finish() end, 600, 5000)
   end)
 end
 

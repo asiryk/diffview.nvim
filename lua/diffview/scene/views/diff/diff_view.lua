@@ -41,6 +41,9 @@ local M = {}
 ---@field initialized boolean
 ---@field valid boolean
 ---@field watcher uv_fs_poll_t # UV fs poll handle.
+---@field worktree_watcher? uv_fs_event_t # Recursive watcher on the working tree.
+---@field worktree_debounce? ManagedFn
+---@field update_started_at? number # Wall-clock start of the last update's git queries.
 local DiffView = oop.create_class("DiffView", StandardView.__get())
 
 ---DiffView constructor
@@ -94,6 +97,10 @@ function DiffView:post_open()
     )
   end
 
+  if config.get_config().watch_worktree and self.adapter:has_local(self.left, self.right) then
+    self:watch_worktree()
+  end
+
   self:init_event_listeners()
 
   vim.schedule(function()
@@ -103,6 +110,54 @@ function DiffView:post_open()
     end
     self.ready = true
   end)
+end
+
+---Refresh when anything in the working tree changes outside nvim. Without it
+---only files loaded in a buffer are noticed (FileChangedShellPost). On Linux
+---libuv ignores `recursive` and only the top-level directory is watched.
+function DiffView:watch_worktree()
+  local uv = vim.uv
+  local handle = uv.new_fs_event()
+  if not handle then return end
+  local toplevel = self.adapter.ctx.toplevel
+
+  ---@return number? # ctime in seconds
+  local function ctime(path)
+    local st = uv.fs_stat(path)
+    return st and st.ctime.sec + st.ctime.nsec * 1e-9
+  end
+
+  -- Latest ctime among changed paths since the last refresh. A deletion leaves
+  -- no file to stat, but it changes the parent dir's ctime.
+  local changed_at
+
+  self.worktree_debounce = debounce.debounce_trailing(200, false, vim.schedule_wrap(function()
+    local t = changed_at
+    changed_at = nil
+    if self.closing or not self:is_cur_tabpage() then return end
+    -- A refresh that started after every change already saw them all: our own
+    -- writes (:w, restore) and :DiffviewRefresh would otherwise refresh twice.
+    if self.update_started_at and t < self.update_started_at then return end
+    self:update_files()
+  end))
+
+  local ok = handle:start(toplevel, { recursive = true }, function(err, filename)
+    if err or not filename then return end
+    -- The git dir is covered by the index watcher, and churns on every git call.
+    if filename == ".git" or filename:find("^%.git/") or filename:find("/%.git/") then return end
+    local abs = toplevel .. "/" .. filename
+    local t = math.max(ctime(abs) or 0, ctime(vim.fs.dirname(abs)) or 0)
+    changed_at = math.max(changed_at or 0, t == 0 and math.huge or t)
+    self.worktree_debounce()
+  end)
+
+  if ok then
+    self.worktree_watcher = handle
+  else
+    handle:close()
+    self.worktree_debounce:close()
+    self.worktree_debounce = nil
+  end
 end
 
 ---@param e Event
@@ -168,6 +223,12 @@ function DiffView:close()
     if self.watcher then
       self.watcher:stop()
       self.watcher:close()
+    end
+
+    if self.worktree_watcher then
+      self.worktree_watcher:stop()
+      self.worktree_watcher:close()
+      self.worktree_debounce:close()
     end
 
     for _, file in self.files:iter() do
@@ -341,6 +402,9 @@ DiffView.update_files = debounce.debounce_trailing(
     local index_stat = vim.uv.fs_stat(self.adapter.ctx.dir .. "/index")
 
     ---@type string[]?, FileDict
+    -- Wall clock, comparable with file ctimes (see watch_worktree()).
+    local sec, usec = vim.uv.gettimeofday()
+    self.update_started_at = sec + usec * 1e-6
     local err, new_files = await(self:get_updated_files())
     async.scheduler()
 
