@@ -34,7 +34,7 @@ return function(view)
         f.layout:restore_winopts()
       end
     end,
-    buf_write_post = function()
+    local_files_changed = function()
       if view.adapter:has_local(view.left, view.right) then
         view.update_needed = true
         if api.nvim_get_current_tabpage() == view.tabpage then

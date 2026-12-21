@@ -58,11 +58,13 @@ function M.init()
       M.close(get_tabnr(state))
     end,
   })
-  au("BufWritePost", {
+  -- FileChangedShellPost: `:checktime` found a file changed or deleted outside
+  -- nvim (e.g. by an agent). Without it the entry list stays stale.
+  au({ "BufWritePost", "FileChangedShellPost" }, {
     group = M.augroup,
     pattern = "*",
     callback = function(_)
-      M.emit("buf_write_post")
+      M.emit("local_files_changed")
     end,
   })
   au("WinClosed", {

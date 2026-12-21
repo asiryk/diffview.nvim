@@ -247,6 +247,29 @@ function scen.refresh()
   end)
 end
 
+-- Files deleted outside nvim (e.g. by an agent), noticed only by :checktime.
+-- FileChangedShellPost must refresh the list: no DiffviewRefresh here.
+function scen.deleted_outside()
+  open_diff("", function()
+    local v = view()
+    local function visit(path, cb)
+      local target
+      for _, e in v.files:iter() do if e.path == path then target = e end end
+      v:set_file(target)
+      settle(function() return v.cur_entry == target end, cb)
+    end
+    visit("a.txt", function()
+      visit("new.txt", function()
+        vim.fn.delete(vim.env.DV_REPO .. "/a.txt")
+        vim.fn.delete(vim.env.DV_REPO .. "/new.txt")
+        timings.files_updated = nil
+        vim.cmd("silent! checktime")
+        settle(diff_ready, function() dump_diffview(); finish() end, nil, 3000)
+      end)
+    end)
+  end)
+end
+
 function scen.history()
   hook_history()
   t0 = uv.hrtime(); _G.__t0 = t0

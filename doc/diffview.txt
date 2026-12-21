@@ -29,6 +29,8 @@ Diffviews are automatically updated:
         • Every time you enter a Diffview
         • Whenever `.git/index` changes.
         • On |BufWritePost|
+        • On |FileChangedShellPost| (a file changed or was deleted outside
+          nvim and |:checktime| noticed it)
         • On |User_FugitiveChanged|
 
 Updates are not run unless the current tabpage is a Diffview.

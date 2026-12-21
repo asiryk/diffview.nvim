@@ -1593,7 +1593,15 @@ GitAdapter.file_restore = async.wrap(function(self, path, kind, commit, callback
 
     async.scheduler()
     local bn = utils.find_file_buffer(abs_path)
-    if bn then vim.cmd(fmt("checktime %d", bn)) end
+    if bn then
+      -- The caller refreshes the view; FileChangedShellPost would refresh it a
+      -- second time.
+      local ei = vim.go.eventignore
+      vim.go.eventignore = ei == "" and "FileChangedShellPost" or ei .. ",FileChangedShellPost"
+      local ok, err = pcall(vim.cmd, fmt("checktime %d", bn))
+      vim.go.eventignore = ei
+      if not ok then error(err, 0) end
+    end
   end
 
   callback(true, undo)
